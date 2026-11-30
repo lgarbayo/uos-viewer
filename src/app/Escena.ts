@@ -132,7 +132,14 @@ export class Escena {
     // ⚠️ La orbita gira alrededor de `camera.up`, y ese vector lo pone cada VISTA: las del
     // `.uos` traen el eje superior medido de las etiquetas FDI. Sin esto se orbitaria
     // alrededor del eje del mundo, y en una arcada cuyo eje oclusal no coincida con el, la
-    // camara no da la vuelta: la vuelca.
+    // camara no da la vuelta alrededor de la arcada: sube y baja sobre ella.
+    //
+    // ⚠️ **Y OrbitControls lee ese `up` UNA vez, al construirse** (`_quat` en su
+    // constructor). Cambiar `camera.up` después no mueve el eje de la órbita. Por eso cada
+    // sitio que cambia el `up` —`aplicaVista`, `encuadraCaja`, `ponOrtografica`— rehace los
+    // controles (`rehaceControles`). Medido en el caso de noviembre: su `up` está a 9,1° del
+    // eje Y del mundo y, sin rehacerlos, una vuelta completa desde la vista frontal subía la
+    // cámara hasta 17,8° sobre el plano oclusal. Rehaciéndolos se queda en 0°.
     this.controles = this.creaControles();
     this.fondo = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
       uniforms: {
@@ -199,9 +206,8 @@ export class Escena {
     }
     // El pivote de la orbita pasa a ser lo que la vista mira. Si no, seguir orbitando
     // despues de saltar a una pieza giraria alrededor del centro de la arcada y la pieza
-    // se escaparia de cuadro al primer arrastre.
-    this.controles.target.set(v.target[0]!, v.target[1]!, v.target[2]!);
-    this.controles.update();
+    // se escaparia de cuadro al primer arrastre. Y el eje pasa a ser el `up` de la vista.
+    this.rehaceControles(new Vector3(v.target[0]!, v.target[1]!, v.target[2]!));
   }
 
   /**
@@ -221,8 +227,9 @@ export class Escena {
     this.camera.position.copy(centro).add(new Vector3(0, 0, d * 1.2));
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(centro);
-    this.controles.target.copy(centro);
-    this.controles.update();
+    // La escena sobrevive a cerrar un caso: sin rehacerlos, un caso sin vistas abierto
+    // después de uno con vistas orbitaría alrededor del eje del anterior.
+    this.rehaceControles(centro);
   }
 
   /**
@@ -260,7 +267,22 @@ export class Escena {
     this.ortografica.updateProjectionMatrix();
   }
 
-  /** Los controles se atan a UNA cámara: cambiarla obliga a rehacerlos, conservando el pivote. */
+  /**
+   * Rehace los controles sobre la cámara activa, con su `up` de ahora como eje de la
+   * órbita y `pivote` como centro.
+   *
+   * ⚠️ Rehacerlos, y no escribir en su `_quat`, porque ese campo es interno de three y
+   * construir es API pública. De paso se descarta la inercia que quedara de un arrastre
+   * anterior, que si no seguiría girando la vista recién aplicada.
+   */
+  private rehaceControles(pivote: Vector3): void {
+    this.controles.dispose();
+    this.controles = this.creaControles();
+    this.controles.target.copy(pivote);
+    this.controles.update();
+  }
+
+  /** Los controles se atan a UNA cámara y a su `up`: cambiar cualquiera obliga a rehacerlos. */
   private creaControles(): OrbitControls {
     const c = new OrbitControls(this.activa, this.lienzo);
     c.enableDamping = true;
@@ -282,12 +304,8 @@ export class Escena {
     destino.position.copy(this.activa.position);
     destino.quaternion.copy(this.activa.quaternion);
     destino.up.copy(this.activa.up);
-    const pivote = this.controles.target.clone();
     this.activa = destino;
-    this.controles.dispose();
-    this.controles = this.creaControles();
-    this.controles.target.copy(pivote);
     this.redimensiona();
-    this.controles.update();
+    this.rehaceControles(this.controles.target.clone());
   }
 }
