@@ -28,7 +28,7 @@
  * `THREE.Group` que se cuelga de nuestra escena y se dibuja en nuestro bucle.
  */
 
-import { DropInViewer, SceneFormat } from '@mkkellogg/gaussian-splats-3d';
+import { DropInViewer, SceneFormat, SceneRevealMode } from '@mkkellogg/gaussian-splats-3d';
 
 import { aplicaOclusion, partePorColumna } from '../uos/Ply';
 import { fundePly } from './FundePly';
@@ -118,6 +118,13 @@ export class Apariencia {
       // visibilidad por escena sólo se copian cuando está activo. Es lo que hace
       // conmutables las capas del panel.
       enableOptionalEffects: true,
+      // ⚠️ **Aparece entera, sin el revelado radial de la biblioteca.** Por defecto
+      // (`Default`) la escena se descubre como una esfera que crece desde su centro, y el
+      // paso es por FOTOGRAMA, no por tiempo. Medido en el caso de noviembre a 60 fps: la
+      // arcada es una U con el centro vacío, así que el lienzo sale en blanco 0,7 s, enseña
+      // el 90 % a los 1,7 s y la entera a los 2,5 s (a 30 fps, el doble). Era espera para
+      // quien abre el caso y nadie la había elegido.
+      sceneRevealMode: SceneRevealMode.Instant,
       // ⚠️ **Grado 1, y el motivo es que el color dejó de llevar la luz dentro.**
       //
       // El campo se entrena ahora contra renders de ALBEDO plano — sin eso, las gaussianas
