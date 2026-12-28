@@ -65,12 +65,11 @@ interface Props {
 }
 
 /**
- * ⚠️ **Un diente segmentado puede no tener informe, y al revés**: se dice cuál de los dos
- * falta, como en `fichaDe`, en vez de taparlo con un «sin datos» genérico.
+ * Los valores de una pieza, sin título: los pinta igual la transcripción del informe y lo que
+ * propuso un modelo (`Ficha`), que van en bloques distintos.
  */
-export function FichaClinica({ fdi, pieza: p, segmentada }: Props) {
-  const idioma = useIdioma();
-  const t = TEXTOS[idioma];
+export function FilasClinicas({ pieza: p }: { pieza: Pieza | undefined }) {
+  const t = TEXTOS[useIdioma()];
 
   // Las filas en el orden de `fichaDe`: `[clave, dt, dd]`.
   const filas: [string, string, ReactNode][] = [];
@@ -89,6 +88,21 @@ export function FichaClinica({ fdi, pieza: p, segmentada }: Props) {
       <details><summary>{t.verProcedencia}</summary>{valor}{' '}
         <span className="nota">{JSON.stringify(metadata)}</span></details>]);
   });
+  if (filas.length === 0) return null;
+  return (
+    <dl className="ficha">
+      {filas.map(([k, dt, dd]) => [<dt key={`${k}-t`}>{dt}</dt>, <dd key={`${k}-d`}>{dd}</dd>])}
+    </dl>
+  );
+}
+
+/**
+ * ⚠️ **Un diente segmentado puede no tener informe, y al revés**: se dice cuál de los dos
+ * falta, como en `fichaDe`, en vez de taparlo con un «sin datos» genérico.
+ */
+export function FichaClinica({ fdi, pieza: p, segmentada }: Props) {
+  const idioma = useIdioma();
+  const t = TEXTOS[idioma];
 
   const huecos: string[] = [];
   if (!p) huecos.push(t.noMenciona);
@@ -97,11 +111,7 @@ export function FichaClinica({ fdi, pieza: p, segmentada }: Props) {
   return (
     <>
       <h4>{t.pieza(fdi)}</h4>
-      {filas.length > 0 && (
-        <dl className="ficha">
-          {filas.map(([k, dt, dd]) => [<dt key={`${k}-t`}>{dt}</dt>, <dd key={`${k}-d`}>{dd}</dd>])}
-        </dl>
-      )}
+      <FilasClinicas pieza={p} />
       {p?.color && <BloqueColor c={p.color} idioma={idioma} />}
       {p?.confidence !== undefined && (
         <p className="nota">{p.agent ?? '—'} · {t.confianza} {p.confidence.toFixed(2)}

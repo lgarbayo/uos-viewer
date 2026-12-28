@@ -19,6 +19,7 @@ import { leeGlb } from '../uos/Glb';
 import { leePly, type CampoPly } from '../uos/Ply';
 import { campoDesdeSplats, plyDesdeCampo } from '../uos/SplatsKhr';
 import { Apariencia, UMBRAL_ALFA_255 } from './Apariencia';
+import { clasificaCapa, type ColumnaGS, type DescriptorGS } from './Capas';
 import { Escena } from './Escena';
 import {
   campoDelEscaner, cuentaConPieza, indicesDelEscaner, leeNormalesGlb, motivoSinCorrespondencia,
@@ -28,31 +29,6 @@ import { mideCortes, type Cortes } from './Espaciado';
 import { colocaEnCanonico, type Colocacion } from './Marcos';
 import { compruebaApariencia, Splats, type Composicion } from './Splats';
 
-/**
- * Una columna del campo, tal y como la declara el sidecar.
- *
- * ⚠️ **Es la fuente de procedencia de las etiquetas que se dibujan.** Lo que dice de sí
- * misma la columna `region_id` (`measured`, `derived_from`, `vocabulary`) es lo que la
- * interfaz tiene que enseñar: sin eso, unas etiquetas de inferencia se leerían como medidas.
- */
-export interface ColumnaGS {
-  readonly name?: string;
-  readonly unit?: string;
-  readonly measured?: boolean;
-  readonly derived_from?: string | null;
-  readonly meaning?: string;
-  readonly vocabulary?: string | null;
-}
-
-interface DescriptorGS {
-  readonly role?: string;
-  readonly measured?: boolean;
-  readonly note?: string;
-  readonly profile?: string;
-  readonly n_primitives?: number;
-  readonly columns?: readonly ColumnaGS[];
-}
-
 /** Falso color por capa del campo de DENSIDAD. NO significa tejido: distingue capas. */
 const TONOS: Record<string, [number, number, number]> = {
   'asset.field': [0.35, 0.62, 0.95],
@@ -60,11 +36,6 @@ const TONOS: Record<string, [number, number, number]> = {
   'asset.gs': [0.55, 0.9, 0.65],
   'asset.apariencia': [1.0, 1.0, 1.0],
 };
-
-const PERFILES_DENSIDAD = ['ash-twin/1.0', 'histora-twin/1.0', 'histora-twin-fitted/1.0'];
-const PERFILES_APARIENCIA = ['ash-gs-apariencia/1.0', 'histora-gs-appearance/1.0'];
-/** Los perfiles de densidad que declaran gaussianas MEDIDAS, no ajustadas. */
-const PERFILES_MEDIDOS = ['ash-twin/1.0', 'histora-twin/1.0'];
 
 export type Tema = 'claro' | 'oscuro';
 
@@ -158,21 +129,6 @@ export interface InfoApariencia {
   readonly rol: string;
   readonly medida: boolean;
   readonly nota: string;
-}
-
-/**
- * Si una capa de densidad es la que se enseña como hueso.
- *
- * Es el campo MEDIDO del CBCT: perfil de gemelo (no el ajustado, cuyas escalas son un
- * ajuste y no una medida) y sin columna `source_modality`, que es la marca del compuesto
- * CBCT + escáner —en ese, la encía viaja con densidad 0 y no es hueso—. Lo que se dibuja
- * es TEJIDO DURO por encima del umbral del emisor: hueso y raíces, y también coronas. No
- * es una segmentación de hueso, y la interfaz no lo llama así sin decirlo.
- */
-function esCampoDeHueso(d: DescriptorGS): boolean {
-  return (d.profile === 'ash-twin/1.0' || d.profile === 'histora-twin/1.0')
-    && d.measured === true
-    && !d.columns?.some((c) => c.name === 'source_modality');
 }
 
 /**
@@ -417,17 +373,19 @@ export class Visor {
       const d = await uos.sidecar<DescriptorGS>(a);
       this.sigueSiendo(gen);
       if (!d?.profile) continue;
-      if (![...PERFILES_DENSIDAD, ...PERFILES_APARIENCIA].includes(d.profile)) {
+      const clase = clasificaCapa(d, uos.canonico);
+      if (clase === null) {
         avisos.push(
-          `${a.id}: perfil \`${d.profile}\`, que no es \`ash-twin/1.0\` ni ` +
-            '`ash-gs-apariencia/1.0`. No se pinta: sus columnas se llaman igual y no ' +
-            'significan lo mismo.',
+          `${a.id}: perfil \`${d.profile}\`, que no es de los que este visor lee en un ` +
+            `contenedor ${uos.manifiesto.uos_version} (\`uos-twin/1.0\`, ` +
+            '`uos-twin-fitted/1.0`, `uos-gs-appearance/1.0`). No se pinta: sus columnas se ' +
+            'llaman igual y no significan lo mismo.',
         );
         continue;
       }
       // Un compuesto CBCT + escáner que falle ANTES de llegar a ser `compuesto` tiene que
       // decirse igual: el contenedor sí trae esas gaussianas aunque no se pinten.
-      const esCompuesto = d.columns?.some((c) => c.name === 'source_modality') === true;
+      const esCompuesto = clase.compuesto;
       try {
         let campo = leePly(await uos.bytes(a));
         const inferred = await leeEtiquetas(uos, a, campo.n);
@@ -438,7 +396,7 @@ export class Visor {
         const origen = o && o.length === 3 && o.every(Number.isFinite)
           ? [o[0]!, o[1]!, o[2]!] as [number, number, number]
           : undefined;
-        if (PERFILES_APARIENCIA.includes(d.profile)) {
+        if (clase.apariencia) {
           // El sidecar se lee IGUAL aunque la capa venga del glTF: es donde se declara que
           // `region_id` es inferencia y no medida.
           region ??= d.columns?.find((c) => c.name === 'region_id') ?? null;
@@ -472,12 +430,12 @@ export class Visor {
               motivo: `su marco \`${a.frame}\` no conecta con el canónico` };
             continue;
           }
-          if (compuesto === null && d.columns?.some((c) => c.name === 'source_modality')) {
+          if (compuesto === null && esCompuesto) {
             // ⚠️ **Sólo el gemelo MEDIDO.** Las coronas se rotulan «forma medida del escáner»,
             // y eso sólo es verdad si el sidecar lo declara (`measured: true`) con un perfil
             // de medida. Un compuesto ajustado (`*-fitted`) trae escalas de un ajuste, y no se
             // pinta como si fueran del escáner.
-            if (PERFILES_MEDIDOS.includes(d.profile) && d.measured === true) {
+            if (clase.medida) {
               compuesto = { id: a.id, campo, colocacion, etiquetas: inferred
                 ? { id: inferred.asset.id, modelo: inferred.meta.model?.name ?? null,
                   vocabulario: inferred.meta.encoding?.vocabulary ?? null } : null };
@@ -487,7 +445,7 @@ export class Visor {
                 ': no declara forma medida' };
             }
           }
-          const esHueso = hueso === null && esCampoDeHueso(d);
+          const esHueso = hueso === null && clase.hueso;
           const tema = TEMA_3D[this.tema];
           this.splats.añade(a.id, d.role ?? a.id, campo,
             esHueso ? tema.tonoHueso : TONOS[a.id] ?? [0.8, 0.8, 0.8], {

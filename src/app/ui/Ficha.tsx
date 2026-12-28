@@ -8,9 +8,10 @@
 
 import type { Pieza } from '../../uos/Clinico';
 import { avisoDeFrontera, type MetaSegmentacion } from '../../uos/Derivados';
+import type { InferenciaClinica } from '../../uos/Inferencia';
 import type { Caso } from '../Caso';
 import { margenDePieza, type FronteraPieza } from '../Segmentacion';
-import { FichaClinica } from './FichaClinica';
+import { FichaClinica, FilasClinicas } from './FichaClinica';
 import { useIdioma, type Idioma } from './idioma';
 
 export type Seleccion =
@@ -30,6 +31,11 @@ const es = {
   segmentadaPor: 'segmentada por',
   capa: (n: number) => `Capa ${n}`,
   capaNoDeclarada: 'Capa no declarada',
+  propuesto: 'lo propuso un modelo: no está transcrito del informe',
+  modelo: 'modelo',
+  noDeclarado: 'no declarado',
+  saleDe: 'sale de',
+  sinResolver: 'el emisor no identifica de qué documento sale',
 };
 
 const TEXTOS: Record<Idioma, typeof es> = {
@@ -46,6 +52,11 @@ const TEXTOS: Record<Idioma, typeof es> = {
     segmentadaPor: 'segmented by',
     capa: (n) => `Layer ${n}`,
     capaNoDeclarada: 'Layer not declared',
+    propuesto: 'proposed by a model: not transcribed from the report',
+    modelo: 'model',
+    noDeclarado: 'not declared',
+    saleDe: 'comes from',
+    sinResolver: 'the emitter does not identify which document it comes from',
   },
 };
 
@@ -53,6 +64,8 @@ interface Props {
   readonly hayEtiquetas: boolean;
   readonly seleccion: Seleccion;
   readonly piezas: ReadonlyMap<string, Pieza>;
+  /** Lo que propuso un modelo. Va en su propio bloque, nunca dentro de lo transcrito. */
+  readonly inferencias: readonly InferenciaClinica[];
   readonly segmentador: string;
   /** La Capa que DECLARA el sidecar de la segmentación que numera, o `null` si no la declara. */
   readonly capa: number | null;
@@ -62,7 +75,7 @@ interface Props {
 }
 
 export function Ficha({
-  hayEtiquetas, seleccion, piezas, segmentador, capa, frontera, margen, alCerrar,
+  hayEtiquetas, seleccion, piezas, inferencias, segmentador, capa, frontera, margen, alCerrar,
 }: Props) {
   const idioma = useIdioma();
   const t = TEXTOS[idioma];
@@ -99,6 +112,15 @@ export function Ficha({
         // La presentación de `fichaDe` del lector, traducida: mismas clases, mismo envoltorio.
         ? <div><FichaClinica fdi={fdi} pieza={p} segmentada /></div>
         : <p className="nota">{t.sinInforme}</p>}
+      {inferencias.map((inf) => inf.piezas.has(String(fdi)) && (
+        <div key={inf.id} className="inferida">
+          <p className="nota"><span className="l3">{t.capa(inf.capa)}</span> {t.propuesto}</p>
+          <FilasClinicas pieza={inf.piezas.get(String(fdi))} />
+          <p className="nota">{t.modelo} {inf.modelo ?? <span className="sinver">{t.noDeclarado}</span>}
+            {' · '}{inf.sinResolver ? <span className="sinver">{t.sinResolver}</span>
+              : <>{t.saleDe} <code>{inf.fuentes.join(', ')}</code></>}</p>
+        </div>
+      ))}
       {aviso && datosFrontera && <p className="aviso-frontera">{t.aviso(datosFrontera, aviso)}{' '}
         · <code>{frontera!.id}</code></p>}
       {lineaMargen && <p className="nota">{lineaMargen} · <code>{margen!.id}</code></p>}

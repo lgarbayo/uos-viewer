@@ -50,7 +50,7 @@ const es = {
   tituloContenedor: 'Contenedor · assets, registraciones y reparos',
   fuera: (n: number) => ` · ${n} fuera`,
   clinico: 'Clínico',
-  tituloClinico: (schema: string) => `Clínico · ${schema}`,
+  tituloClinico: (schema: string | null) => schema ? `Clínico · ${schema}` : 'Clínico',
   piezas: (n: number) => `${n} piezas`,
   revision: (n: number) => ` · ${n} revisión`,
 };
@@ -67,7 +67,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     tituloContenedor: 'Container · assets, registrations and issues',
     fuera: (n) => ` · ${n} external`,
     clinico: 'Clinical',
-    tituloClinico: (schema) => `Clinical · ${schema}`,
+    tituloClinico: (schema) => schema ? `Clinical · ${schema}` : 'Clinical',
     piezas: (n) => `${n} ${n === 1 ? 'tooth' : 'teeth'}`,
     revision: (n) => ` · ${n} for review`,
   },
@@ -218,9 +218,11 @@ export function App() {
       })(),
       grave: caso.reparos.some((r) => r.grave),
     },
-    clinico: caso.clinico ? {
-      titulo: t.tituloClinico(caso.clinico.schema),
-      cuenta: `${t.piezas(caso.clinico.teeth.length)}${caso.clinico.review.reasons.length
+    // También sin informe transcrito, si un modelo propuso medidas: no caben en la ficha de
+    // ninguna pieza y sin esta esquina no se verían.
+    clinico: caso.clinico || caso.inferencias.some((i) => i.medidas.length > 0) ? {
+      titulo: t.tituloClinico(caso.clinico?.schema ?? null),
+      cuenta: `${t.piezas(caso.clinico?.teeth.length ?? 0)}${caso.clinico?.review.reasons.length
         ? t.revision(caso.clinico.review.reasons.length) : ''}`,
       grave: false,
     } : null,
@@ -276,7 +278,7 @@ export function App() {
 
       {caso && (
         <Ficha hayEtiquetas={caso.hayEtiquetas} seleccion={seleccion} piezas={caso.piezas}
-          segmentador={caso.segmentador}
+          inferencias={caso.inferencias} segmentador={caso.segmentador}
           capa={caso.segmentaciones.find((s) => s.id === caso.etiquetas)?.capa ?? null}
           frontera={caso.frontera} margen={caso.margen}
           alCerrar={() => selecciona(null)} />
@@ -307,9 +309,9 @@ export function App() {
           <PanelContenedor caso={caso} />
         </Modal>
       )}
-      {caso?.clinico && abierto === 'clinico' && modales?.clinico && (
+      {caso && abierto === 'clinico' && modales?.clinico && (
         <Modal titulo={modales.clinico.titulo} alCerrar={() => setAbierto(null)}>
-          <PanelClinico clinico={caso.clinico} />
+          <PanelClinico clinico={caso.clinico} inferencias={caso.inferencias} />
         </Modal>
       )}
 

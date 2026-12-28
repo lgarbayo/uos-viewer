@@ -3,13 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { fichaDe, leeClinico, porPieza } from '../src/uos/Clinico';
 import { leeEtiquetas } from '../src/uos/Etiquetas';
 import { leeGlb } from '../src/uos/Glb';
+import { canonico } from '../src/uos/Identificadores';
 import { NodeFileReader } from '../src/uos/NodeReader';
 import { UosLoader } from '../src/uos/UosLoader';
+
+/** Schema names as a container that declares `version` would have them read. */
+const en = (version: string) => (ident: string) => canonico(ident, version);
 
 it('reads old scalars and omitted findings without inventing clinical values', () => {
   const d = leeClinico({ schema: 'ash-clinical/1.0', teeth: [
     { fdi: '11', n_roots: 1 }, { fdi: '12', findings: ['finding'] },
-  ] });
+  ] }, en('0.2'));
   expect(d.teeth[0]?.findings).toEqual([]);
   expect(d.teeth[0]?.n_roots).toBe(1);
   expect(d.teeth[1]?.n_roots).toBeUndefined();
@@ -22,7 +26,7 @@ it('preserves value provenance, alternatives, and unreviewed selection in v2', (
       selection: 'last-observation-unreviewed',
       alternatives: [{ value: 1, source_ref: 'sha256:b', agent: 'other@1' }] },
     findings: { value: [{ display: 'finding', provenance: { source_ref: 'sha256:c' } }] },
-  }] });
+  }] }, en('0.3'));
   const p = porPieza(d).get('11');
   expect(p?.n_roots).toBe(2);
   expect(p?.findings).toEqual(['finding']);
@@ -36,7 +40,7 @@ it('merges repeated tooth entries without losing their findings or provenance', 
   const d = leeClinico({ schema: 'histora-clinical/2.0', teeth: [
     { fdi: '11', ph: { value: 7, source_ref: 'sha256:a' }, findings: ['a'] },
     { fdi: '11', findings: ['b'] },
-  ] });
+  ] }, en('0.3'));
   expect(d.teeth).toHaveLength(1);
   expect(d.teeth[0]?.ph).toBe(7);
   expect(d.teeth[0]?.findings).toEqual(['a', 'b']);
@@ -44,7 +48,7 @@ it('merges repeated tooth entries without losing their findings or provenance', 
 });
 
 it('rejects unsupported clinical schemas explicitly', () => {
-  expect(() => leeClinico({ schema: 'future/99', teeth: [] })).toThrow('no soportado');
+  expect(() => leeClinico({ schema: 'future/99', teeth: [] }, en('0.4'))).toThrow('no soportado');
 });
 
 const current = process.env['UOS_CURRENT'] ?? '';
@@ -52,7 +56,7 @@ describe.skipIf(!existsSync(current))('local complete case (never included in gi
   it('reads all clinical entries and both GLB assets from the actual output', async () => {
     const uos = await UosLoader.abrir(new NodeFileReader(current));
     const doc = uos.porPrioridad.find(a => a.id === 'asset.clinical')!;
-    const clinical = leeClinico(JSON.parse(new TextDecoder().decode(await uos.bytes(doc))));
+    const clinical = leeClinico(JSON.parse(new TextDecoder().decode(await uos.bytes(doc))), uos.canonico);
     for (const p of clinical.teeth) {
       expect(Array.isArray(p.findings)).toBe(true);
       expect(fichaDe(Number(p.fdi), p, true)).not.toContain('[object Object]');
@@ -87,7 +91,7 @@ it('unwraps colour values while keeping their inferred provenance', () => {
   const color = { cervical: [50, 1, 2], middle: [51, 2, 3], incisal: [52, 3, 4],
     space: 'CIELAB', n_pixels: 100, from_photo: 'sha256:a', measured: true };
   const d = leeClinico({ schema: 'histora-clinical/2.0', teeth: [{ fdi: '26',
-    color: { value: color, derivation: 'inferred', derived_from: ['asset.appearance'] } }] });
+    color: { value: color, derivation: 'inferred', derived_from: ['asset.appearance'] } }] }, en('0.3'));
   expect(d.teeth[0]?.color?.middle).toEqual([51, 2, 3]);
   expect(fichaDe(26, d.teeth[0], true)).toContain('L* 51.0');
   expect(d.teeth[0]?.details?.[0]?.provenance['derivation']).toBe('inferred');

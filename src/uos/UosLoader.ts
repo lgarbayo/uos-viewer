@@ -13,6 +13,7 @@
  * o 299 antes del primer fotograma, que es justo el presupuesto del §11.4.
  */
 
+import { canonico, comoLeer, EXTENSIONES_CONOCIDAS, UOS_VERSION, type Lectura } from './Identificadores';
 import type { Asset, ClaseAsset, Manifiesto, Registro } from './Manifest';
 import type { Reader } from './Reader';
 import { ZipReader } from './ZipReader';
@@ -28,11 +29,14 @@ export interface Reparo {
 
 export class UosLoader {
   private readonly cache = new Map<string, Uint8Array>();
+  private readonly traducidos = new Map<string, string>();
 
   private constructor(
     private readonly zip: ZipReader,
     readonly manifiesto: Manifiesto,
     readonly reparos: readonly Reparo[],
+    /** Si la versión que declara es la de este visor, una anterior o una posterior. */
+    readonly lectura: Lectura,
   ) {}
 
   static async abrir(origen: Reader): Promise<UosLoader> {
@@ -54,6 +58,18 @@ export class UosLoader {
     if (!manifiesto.uos_version) {
       throw new Error('El manifiesto no declara `uos_version`: no se sabe qué se ha abierto.');
     }
+    // ⚠️ La versión se mira ANTES que nada más: una mayor superior no se abre (`comoLeer`
+    // lanza), y no hay que haber interpretado ni un campo suyo para saberlo.
+    const lectura = comoLeer(manifiesto.uos_version);
+    if (lectura === 'posterior') {
+      reparos.push({
+        grave: false,
+        texto:
+          `El contenedor declara UOS ${manifiesto.uos_version} y este visor lo lee como ` +
+          `${UOS_VERSION}: lo que esa versión haya añadido no se enseña.`,
+      });
+    }
+    reparos.push(...compruebaExtensiones(manifiesto));
 
     for (const a of manifiesto.assets) {
       // ⚠️ **Un asset `external` no es un reparo.** El perfil ligero declara el original
@@ -91,7 +107,32 @@ export class UosLoader {
       });
     }
 
-    return new UosLoader(zip, manifiesto, reparos);
+    const uos = new UosLoader(zip, manifiesto, reparos, lectura);
+    // Los nombres antiguos del manifiesto se apuntan al abrir. Los de los sidecars, cuando se
+    // leen: `canonico` apunta cada uno que traduce.
+    for (const [nombre, e] of Object.entries(manifiesto.extensions ?? {})) {
+      uos.canonico(nombre);
+      if (e.schema_id) uos.canonico(e.schema_id);
+    }
+    for (const n of manifiesto.extensions_used ?? []) uos.canonico(n);
+    return uos;
+  }
+
+  /**
+   * El nombre 0.4 de un identificador leído en ESTE contenedor. Ver `Identificadores.ts`.
+   *
+   * ⚠️ **Todo perfil o esquema que se vaya a comparar pasa por aquí**, y no sólo por comodidad:
+   * el spec pide que el lector diga qué nombres tradujo, y éste es el sitio que los apunta.
+   */
+  readonly canonico = (ident: string): string => {
+    const nombre = canonico(ident, this.manifiesto.uos_version);
+    if (nombre !== ident) this.traducidos.set(ident, nombre);
+    return nombre;
+  };
+
+  /** Los nombres antiguos traducidos hasta ahora: `[como venía, nombre 0.4]`. */
+  get traducciones(): readonly (readonly [string, string])[] {
+    return [...this.traducidos].sort(([a], [b]) => a.localeCompare(b));
   }
 
   /** Los assets en el orden en que conviene cargarlos: menor `load_priority` primero. */
@@ -163,6 +204,33 @@ export class UosLoader {
       .join('');
     return hex === asset.sha256;
   }
+}
+
+/**
+ * Lo que el contenedor lleva y este visor no lee (§Extensions).
+ *
+ * ⚠️ **`used` y `required` no son lo mismo.** Una extensión que sólo AÑADE información se
+ * ignora diciéndolo; una que el contenedor exige impide abrirlo, porque su emisor afirma que
+ * sin entenderla se enseñaría algo equivocado y no sólo incompleto.
+ */
+function compruebaExtensiones(m: Manifiesto): Reparo[] {
+  const noLeida = (n: string): boolean => !EXTENSIONES_CONOCIDAS.has(canonico(n, m.uos_version));
+  const exigidas = (m.extensions_required ?? []).filter(noLeida);
+  if (exigidas.length) {
+    throw new Error(
+      `El contenedor exige entender ${exigidas.map((n) => `\`${n}\``).join(', ')} ` +
+        '(`extensions_required`) y este visor no lo hace. No se abre: su emisor avisa de que ' +
+        'sin eso se enseñaría algo equivocado.',
+    );
+  }
+  return (m.extensions_used ?? []).filter(noLeida).map((n) => {
+    const que = m.extensions?.[n]?.description;
+    return {
+      grave: false,
+      texto: `El contenedor usa la extensión \`${n}\`, que este visor no lee` +
+        `${que ? `. Lo que añade, según su emisor: ${que}` : ''}`,
+    };
+  });
 }
 
 /** Recorre el grafo de marcos desde el canónico. Los que no llegan se declaran (§6). */

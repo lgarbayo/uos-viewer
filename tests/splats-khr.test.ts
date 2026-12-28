@@ -20,6 +20,7 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { leeGlb } from '../src/uos/Glb';
+import { PERFIL_APARIENCIA } from '../src/uos/Identificadores';
 import { leePly } from '../src/uos/Ply';
 import { NodeFileReader } from '../src/uos/NodeReader';
 import { campoDesdeSplats } from '../src/uos/SplatsKhr';
@@ -55,7 +56,7 @@ describe.runIf(CORE !== '' && existsSync(CORE))('la apariencia dentro del glTF',
     for (const a of uos.de('mesh_gs_scene')) {
       if (a.external || a.media_type === 'model/gltf-binary') continue;
       const d = await uos.sidecar<{ profile?: string }>(a);
-      if (d?.profile === 'ash-gs-apariencia/1.0') { ply = a; break; }
+      if (d?.profile && uos.canonico(d.profile) === PERFIL_APARIENCIA) { ply = a; break; }
     }
     if (!ply) return; // contenedor ya sin el `.ply`: no hay contra qué comparar
 

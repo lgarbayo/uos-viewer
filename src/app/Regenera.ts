@@ -2,7 +2,7 @@
  * La reversibilidad, ejecutada desde el visor.
  *
  * ⚠️ **Es la afirmación que el manifiesto hace, cumplida donde está quien la necesita.** El
- * `.uos` declara la extensión `ash_reversible`: de `asset.scene` (geometría y
+ * `.uos` declara la extensión `uos_reversible`: de `asset.scene` (geometría y
  * `extras.uos_fdi`) más la columna de color de `asset.apariencia` se regenera una malla de
  * arcada con color por vértice. El STL mejorado **no viaja** dentro —serían 19 MB para
  * duplicar una geometría que el contenedor sabe reconstruir— y hasta ahora la única forma
@@ -20,6 +20,7 @@
 
 import type { Asset } from '../uos/Manifest';
 import { leeGlb } from '../uos/Glb';
+import { PERFIL_APARIENCIA } from '../uos/Identificadores';
 import { leeEtiquetas } from '../uos/Etiquetas';
 import { leePly } from '../uos/Ply';
 import type { CampoPly } from '../uos/Ply';
@@ -85,7 +86,7 @@ function escribePly(
   const nt = caras.length / 3;
   const cabecera =
     'ply\nformat binary_little_endian 1.0\n' +
-    'comment regenerado por uos-viewer desde el .uos, extension ash_reversible/1.0\n' +
+    'comment regenerado por uos-viewer desde el .uos, extension uos_reversible/1.0\n' +
     'comment geometria de asset.scene; color de asset.apariencia, mezcla ponderada por\n' +
     'comment opacidad y caida gaussiana sobre las vecinas que cubren cada vertice\n' +
     'comment medido=1 -> color del paciente. medido=0 -> gris neutro o heredado de un\n' +
@@ -346,7 +347,7 @@ export async function regenera(
   if (!escena) {
     throw new Error(
       'este contenedor no lleva `asset.scene`: sin geometría dentro no hay malla que ' +
-        'regenerar. El manifiesto sólo declara `ash_reversible` cuando la lleva.',
+        'regenerar. El manifiesto sólo declara `uos_reversible` cuando la lleva.',
     );
   }
 
@@ -387,7 +388,7 @@ export async function regenera(
       throw new Error(
         'este contenedor no lleva capa de apariencia —ni primitiva ' +
           '`KHR_gaussian_splatting` en la escena, ni `.ply` con perfil ' +
-          '`ash-gs-apariencia/1.0`—: sin color por gaussiana la malla saldría entera en ' +
+          `\`${PERFIL_APARIENCIA}\`—: sin color por gaussiana la malla saldría entera en ` +
           'gris, que no es color de nadie.',
       );
     }
@@ -459,7 +460,7 @@ export async function regenera(
   const nv = malla.posiciones.length / 3;
   const meta = JSON.stringify({
     generado_por: 'uos-viewer',
-    extension: 'ash_reversible/1.0',
+    extension: 'uos_reversible/1.0',
     // ⚠️ La procedencia se declara con el hash de lo que se leyó DE VERDAD. Ahora la
     // geometría y el color salen del mismo asset —las primitivas de malla y la de
     // `KHR_gaussian_splatting` de `scene.glb`— así que es un solo `sha256`, y decir dos
@@ -477,7 +478,7 @@ export async function regenera(
       clinical_validation: 'not_established',
       color: splatsColor
         ? 'primitiva KHR_gaussian_splatting del asset de color declarado'
-        : 'capa `.ply` con perfil ash-gs-apariencia/1.0 (contenedor anterior)',
+        : `capa \`.ply\` con perfil ${PERFIL_APARIENCIA}`,
     },
     vertices: nv,
     triangulos: malla.triangulos,
@@ -562,7 +563,7 @@ async function primeraApariencia(uos: UosLoader): Promise<Asset | null> {
   for (const a of uos.de('mesh_gs_scene')) {
     if (a.external || a.media_type === 'model/gltf-binary') continue;
     const d = await uos.sidecar<DescriptorGS>(a);
-    if (d?.profile && ['ash-gs-apariencia/1.0', 'histora-gs-appearance/1.0'].includes(d.profile)) return a;
+    if (d?.profile && uos.canonico(d.profile) === PERFIL_APARIENCIA) return a;
   }
   return null;
 }

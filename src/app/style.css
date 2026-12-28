@@ -375,10 +375,11 @@ dd { margin: 0; }
 .asset .pie { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
   margin-top: .1rem; }
 
-/* Las dos filas del modal del contenedor: los assets arriba, a lo ancho; lo que se
-   consulta despues —registraciones y reparos— repartido debajo. */
+/* Las filas del modal del contenedor: el formato en lo que ocupe; los assets, a lo ancho; lo
+   que se consulta despues —registraciones y reparos— repartido debajo. */
 .filas { display: grid; gap: 1rem; height: 100%; min-height: 0;
-  grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr); }
+  grid-template-rows: auto minmax(0, 1.35fr) minmax(0, 1fr); }
+.formato .nota { margin: 0 0 .25rem; line-height: 1.6; }
 
 /* --- tablas de datos ----------------------------------------------------- */
 .tabla { width: 100%; border-collapse: collapse; font-size: .87em; }
@@ -399,6 +400,10 @@ dd { margin: 0; }
 .derived { border: 1px solid var(--linea); border-left: 2px solid var(--aviso);
   padding: .5rem .6rem; }
 .derived .nota { margin: .15rem 0; }
+/* Lo que propuso un modelo dentro de una ficha o de una lista clinica: el mismo filete que
+   `derived/`, para que no se lea como parte de lo que dice el informe. */
+.inferida { margin: .5rem 0; padding: .1rem 0 .1rem .55rem; border-left: 2px solid var(--aviso); }
+.inferida .nota { margin: .15rem 0; }
 
 /* Vistas: una rejilla de botones, no una lista. Se busca por el nombre de la vista. */
 .vistas { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));

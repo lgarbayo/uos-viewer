@@ -10,6 +10,8 @@
 
 import type { CapaClinica, Pieza } from '../uos/Clinico';
 import { leeClinico, porPieza } from '../uos/Clinico';
+import { EXTENSIONES_CONOCIDAS, type Lectura } from '../uos/Identificadores';
+import { leeInferencias, type InferenciaClinica } from '../uos/Inferencia';
 import type { Manifiesto } from '../uos/Manifest';
 import { BlobReader } from '../uos/Reader';
 import { UosLoader, type Reparo } from '../uos/UosLoader';
@@ -33,9 +35,23 @@ export interface FidelidadAsset {
   readonly repetibilidad: string;
 }
 
+/** Con qué versión y qué extensiones viene el contenedor, y cómo lo ha leído este visor. */
+export interface Formato {
+  readonly version: string;
+  readonly lectura: Lectura;
+  readonly extensiones: readonly {
+    readonly nombre: string;
+    readonly version: string | null;
+    readonly leida: boolean;
+  }[];
+  /** Nombres antiguos que se leyeron con el de la 0.4: `[como venía, nombre 0.4]`. */
+  readonly traducciones: readonly (readonly [string, string])[];
+}
+
 export interface Caso {
   readonly uos: UosLoader;
   readonly manifiesto: Manifiesto;
+  readonly formato: Formato;
   readonly vistas: readonly VistaJSON[];
   /**
    * Las vistas POR PIEZA, plegadas en su diente del odontograma: la del 24 se busca en el
@@ -47,6 +63,8 @@ export interface Caso {
   readonly reparos: readonly Reparo[];
   readonly clinico: CapaClinica | null;
   readonly piezas: ReadonlyMap<string, Pieza>;
+  /** Lo clínico que propuso un modelo. Capa 3, y nunca mezclado con `piezas`. */
+  readonly inferencias: readonly InferenciaClinica[];
   /** Las piezas que se pueden seleccionar: las que SE DIBUJAN con `region_id`. */
   readonly segmentadas: readonly number[];
   readonly segmentador: string;
@@ -90,9 +108,8 @@ export async function abreCaso(fichero: File, visor: Visor): Promise<Caso> {
   if (vistas[0]) visor.escena.aplicaVista(vistas[0].camera);
   else visor.encuadra();
 
-  // La capa clínica, si el contenedor la trae. ⚠️ Se busca por NUESTRA convención
-  // (`clinical/`), porque no es UOS: un `.uos` de otro emisor no la traerá y tiene que
-  // abrirse igual.
+  // La capa clínica, si el contenedor la trae. ⚠️ Es una extensión, no el núcleo: un `.uos`
+  // de otro emisor puede no traerla y tiene que abrirse igual.
   const docClinico = uos
     .de('document')
     .find((a) => a.uri.startsWith('clinical/') && a.media_type === 'application/json');
@@ -100,12 +117,15 @@ export async function abreCaso(fichero: File, visor: Visor): Promise<Caso> {
   let piezas = new Map<string, Pieza>();
   if (docClinico) {
     try {
-      clinico = leeClinico(JSON.parse(new TextDecoder().decode(await uos.bytes(docClinico))));
+      clinico = leeClinico(
+        JSON.parse(new TextDecoder().decode(await uos.bytes(docClinico))), uos.canonico);
       piezas = porPieza(clinico);
     } catch (e) {
       avisos.push(`No se pudo interpretar la capa clínica: ${String(e)}`);
     }
   }
+  const { inferencias, fallos } = await leeInferencias(uos);
+  avisos.push(...fallos);
 
   // `reparos` del loader es de sólo lectura a propósito —es lo que el contenedor
   // incumple—, así que lo que falle AL PINTAR se acumula aparte y se muestra junto.
@@ -162,17 +182,31 @@ export async function abreCaso(fichero: File, visor: Visor): Promise<Caso> {
   return {
     uos,
     manifiesto: uos.manifiesto,
+    // ⚠️ Al final: las traducciones se apuntan según se leen los sidecars.
+    formato: {
+      version: uos.manifiesto.uos_version,
+      lectura: uos.lectura,
+      extensiones: (uos.manifiesto.extensions_used ?? []).map((nombre) => ({
+        nombre,
+        version: uos.manifiesto.extensions?.[nombre]?.version ?? null,
+        leida: EXTENSIONES_CONOCIDAS.has(uos.canonico(nombre)),
+      })),
+      traducciones: uos.traducciones,
+    },
     vistas,
     vistaDePieza,
     generales,
     reparos,
     clinico,
     piezas,
+    inferencias,
     // Sin las fundidas con la encía: se dibujan, pero no se pueden aislar.
     segmentadas: (capaFdi?.piezas ?? []).filter((f) => !visor.apariencia.sinAislar.includes(f)),
     // ⚠️ **La autoridad es la columna, no `derived/`.** Lo que decide si se puede
     // seleccionar algo es que haya una capa dibujada con `region_id`.
-    segmentador: region?.derived_from ?? '',
+    // Y quien la numera es lo que dice la columna o, si las etiquetas viajan aparte, el modelo
+    // que declara su `derived_seg`.
+    segmentador: region?.derived_from ?? numeradora?.modelo ?? '',
     hayEtiquetas: visor.splats.hayFdi,
     fidelidad,
     apariencia,
