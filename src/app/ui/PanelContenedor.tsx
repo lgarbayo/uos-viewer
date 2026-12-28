@@ -216,7 +216,8 @@ export function PanelContenedor({ caso }: { caso: Caso }) {
           <h3>{t.regeneracion}</h3>
           <div className="desliza">
             <p className="nota">{t.regeneracionNota}</p>
-            <Regeneracion uos={uos} />
+            {/* De esta visita: con el contenedor entero mezclaría la malla de una y el color de otra. */}
+            <Regeneracion uos={caso.deVisita} />
           </div>
         </div>
         <div className="bloque">

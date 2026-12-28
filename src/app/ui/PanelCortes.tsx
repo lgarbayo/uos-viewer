@@ -17,9 +17,10 @@ import type { Ventana } from '../../uos/Dicom';
 import type { Imagen, Omitidos, ResumenSerie, TresCortes } from '../../uos/Serie';
 import type { Caso } from '../Caso';
 import { LectorCortes } from '../LectorCortes';
-import { desdeCanonico, type Colocacion } from '../Marcos';
+import { alReves } from '../Marcos';
 import { aPixeles } from '../PintaCorte';
 import { numero, useIdioma, type Idioma } from './idioma';
+import { Registros } from './Registros';
 import { useAltoPublicado } from './useAltoPublicado';
 
 /** Lo que hay en cada borde de la imagen: arriba, a la derecha, abajo y a la izquierda. */
@@ -124,7 +125,7 @@ interface Props {
   readonly caso: Caso;
   /** La pieza elegida. Sin ninguna no se pinta nada, pero la serie sigue abierta. */
   readonly fdi: number | null;
-  /** El centro de una pieza en el marco canónico. Lo sabe el visor. */
+  /** El centro de una pieza en el marco de la escena. Lo sabe el visor. */
   readonly centroDe: (fdi: number) => Vector3 | null;
 }
 
@@ -176,7 +177,7 @@ export function PanelCortes({ caso, fdi, centroDe }: Props) {
     let vigente = true;
     const pon = (d: DePieza): void => { if (vigente) setPieza(d); };
     pon({ fdi, fase: 'leyendo', hechos: 0, total: 0 });
-    lector.current!.corta(desdeCanonico(colocacion, centro).toArray(),
+    lector.current!.corta(alReves(colocacion, centro).toArray(),
       (hechos, total) => pon({ fdi, fase: 'leyendo', hechos, total }),
     ).then((cortes) => {
       if (!cortes) return;
@@ -339,13 +340,5 @@ function Motivos({ de }: { de: Omitidos }) {
   const idioma = useIdioma();
   return <>{[...de].map(([motivo, cuantos]) => (
     <span key={motivo}>{TEXTOS[idioma].noSeEnsenan(numero(idioma, cuantos))} <span lang="es">{motivo}</span>. </span>
-  ))}</>;
-}
-
-function Registros({ de }: { de: Colocacion }) {
-  const idioma = useIdioma();
-  return <>{de.pasos.map(({ registro: r }, i) => (
-    <span key={r.id}>{i > 0 && ' + '}<code>{r.id}</code>
-      {r.rms_error_mm != null && ` · rms ${numero(idioma, r.rms_error_mm, 2)} mm`}</span>
   ))}</>;
 }

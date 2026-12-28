@@ -13,9 +13,11 @@
  * arrancaría sobre un contexto muerto. Un lienzo por montaje evita la trampa entera.
  */
 
-import type { Vector3 } from 'three';
+import type { Box3, Vector3 } from 'three';
 
+import type { Asset } from '../uos/Manifest';
 import type { UosLoader } from '../uos/UosLoader';
+import { visitasDe } from '../uos/Visitas';
 import { leeEtiquetas } from '../uos/Etiquetas';
 import { leeGlb } from '../uos/Glb';
 import { leePly, type CampoPly } from '../uos/Ply';
@@ -28,7 +30,7 @@ import {
   motivoSinNormales, posicionesEnCanonico,
 } from './Escaner';
 import { mideCortes, type Cortes } from './Espaciado';
-import { colocaEnCanonico, type Colocacion } from './Marcos';
+import { coloca, marcosDe, type Colocacion, type MarcosDeVisita } from './Marcos';
 import { compruebaApariencia, Splats, type Composicion } from './Splats';
 
 /** Falso color por capa del campo de DENSIDAD. NO significa tejido: distingue capas. */
@@ -196,6 +198,7 @@ interface Compuesto {
 
 /** Lo que una carga deja dicho para la interfaz. */
 export interface ResultadoCapas {
+  readonly marcos: MarcosDeVisita;
   readonly avisos: string[];
   readonly region: ColumnaGS | null;
   readonly apariencia: InfoApariencia | null;
@@ -239,12 +242,12 @@ export class Visor {
   private huesoId: string | null = null;
   private raicesId: string | null = null;
   private liberado = false;
-  /** Cada apertura incrementa esto; una carga vieja que despierte ve que ya no es la suya. */
+  /** Cada `vacia` incrementa esto; una carga vieja que despierte ve que ya no es la suya. */
   private generacion = 0;
 
   constructor(contenedor: HTMLElement) {
     this.lienzo = document.createElement('canvas');
-    this.lienzo.id = 'lienzo';
+    this.lienzo.className = 'lienzo';
     contenedor.appendChild(this.lienzo);
     this.escena = new Escena(this.lienzo);
     this.splats = new Splats(this.escena.scene);
@@ -281,13 +284,14 @@ export class Visor {
     });
   }
 
-  /** Deja la escena vacía para abrir otro contenedor. */
-  async vacia(): Promise<void> {
-    this.generacion++;
+  /** Deja la escena vacía para abrir otra cosa. Lo que devuelve se le da a `carga`. */
+  async vacia(): Promise<number> {
+    const gen = ++this.generacion;
     this.huesoId = null;
     this.raicesId = null;
     this.splats.limpia();
     await this.apariencia.limpia();
+    return gen;
   }
 
   private sigueSiendo(gen: number): void {
@@ -306,9 +310,21 @@ export class Visor {
    * ⚠️ **La apariencia se busca PRIMERO dentro del glTF.** El contenedor la lleva como
    * primitiva `KHR_gaussian_splatting`, que es lo que el §5.1 pide: un visor glTF conforme
    * la dibuja sin saber nada de UOS. Sólo se cae al `.ply` suelto cuando no la trae.
+   *
+   * ⚠️ **De una visita cada vez.** Dos visitas dibujadas juntas parecen un cambio, y casi siempre
+   * son dos escaneos sin alinear. Para verlas a la vez hacen falta dos visores. `gen` es lo que
+   * devolvió `vacia`: si entre medias se pidió otra cosa, esta carga ya no pinta nada encima.
    */
-  async carga(uos: UosLoader): Promise<ResultadoCapas> {
-    const gen = this.generacion;
+  async carga(uos: UosLoader, gen: number): Promise<ResultadoCapas> {
+    if (uos.visita === null && visitasDe(uos.manifiesto).length > 1) {
+      throw new Error('el contenedor trae varias visitas y nunca se dibujan juntas: hay que pedir una');
+    }
+    const marcos = await marcosDe(uos), marco = marcos.escena;
+    this.sigueSiendo(gen);
+    /** El rasterizador no sabe mover gaussianas: una apariencia de otro marco saldría fuera de sitio. */
+    const enSuMarco = (a: Asset): void => {
+      if (a.frame !== marco) throw new Error(`su marco \`${a.frame}\` no es el de la escena, \`${marco}\``);
+    };
     const avisos: string[] = [];
     let region: ColumnaGS | null = null;
     let apariencia: InfoApariencia | null = null;
@@ -328,6 +344,7 @@ export class Visor {
         const malla = leeGlb(await uos.bytes(escena), true);
         this.sigueSiendo(gen);
         if (malla.splats) {
+          enSuMarco(escena);
           // ⚠️ `KHR_gaussian_splatting` transporta gaussianas; no tiene dónde decir que
           // `region_id` es inferencia con vocabulario ISO-3950. Eso lo dice el sidecar.
           const d = await uos.sidecar<DescriptorGS>(escena);
@@ -403,6 +420,7 @@ export class Visor {
           // `region_id` es inferencia y no medida.
           region ??= d.columns?.find((c) => c.name === 'region_id') ?? null;
           if (deGlb) continue;
+          enSuMarco(a);
           compruebaApariencia(a.id, campo);
           await this.apariencia.añade(a.id, plyDesdeCampo(campo), UMBRAL_ALFA_255);
           this.sigueSiendo(gen);
@@ -423,13 +441,12 @@ export class Visor {
           // en el marco del CBCT y la apariencia en el del escáner: sin la matriz del
           // manifiesto el hueso aparece a centímetros de los dientes. El marco que declara
           // el asset manda sobre el comentario `origin` del PLY, que era el apaño de antes.
-          const colocacion = colocaEnCanonico(uos.manifiesto, a.frame);
+          const colocacion = coloca(uos.manifiesto, a.frame, marco);
           if (!colocacion) {
-            avisos.push(`${a.id}: su marco \`${a.frame}\` no conecta con el canónico por ` +
-              'ninguna registración declarada. No se dibuja: colocarlo a ojo sería inventar ' +
-              'un alineamiento.');
-            if (esCompuesto && compuesto === null) compuestoDescartado ??= { id: a.id,
-              motivo: `su marco \`${a.frame}\` no conecta con el canónico` };
+            const motivo = `su marco \`${a.frame}\` no conecta con el de la escena, \`${marco}\``;
+            avisos.push(`${a.id}: ${motivo}, por ninguna registración declarada. No se dibuja: ` +
+              'colocarlo a ojo sería inventar un alineamiento.');
+            if (esCompuesto && compuesto === null) compuestoDescartado ??= { id: a.id, motivo };
             continue;
           }
           if (compuesto === null && esCompuesto) {
@@ -487,7 +504,7 @@ export class Visor {
     // la interfaz lo dice.
     if (apariencia === null && compuesto !== null) {
       try {
-        escaner = await this.pintaEscaner(uos, compuesto, gen);
+        escaner = await this.pintaEscaner(uos, compuesto, marco, gen);
         const { usada, delCompuesto, motivo } = escaner.numeracion;
         if (usada) {
           etiquetas = usada.id;
@@ -539,7 +556,7 @@ export class Visor {
     // `.uos` sin apariencia no lo llega a instanciar.
     const gs = this.apariencia.grupo;
     if (gs && gs.parent !== this.escena.scene) this.escena.scene.add(gs);
-    return { avisos, region, apariencia, hueso, escaner, escanerFallido, raices, encia,
+    return { marcos, avisos, region, apariencia, hueso, escaner, escanerFallido, raices, encia,
       etiquetas };
   }
 
@@ -580,6 +597,7 @@ export class Visor {
   private async pintaEscaner(
     uos: UosLoader,
     compuesto: Compuesto,
+    marco: string,
     gen: number,
   ): Promise<InfoEscaner> {
     const { id, campo, colocacion } = compuesto;
@@ -593,9 +611,8 @@ export class Visor {
     let relieve: InfoEscaner['relieve'] = { sinRelieve: 'el contenedor no trae la malla del escáner' };
     let posMalla: Float32Array | null = null;
     let correspondencia: string | null = 'el contenedor no trae la malla del escáner';
-    const canonico = uos.manifiesto.canonical_frame.id;
     const malla = uos.de('mesh_gs_scene').find((a) => !a.external
-      && a.media_type === 'model/gltf-binary' && a.frame === canonico);
+      && a.media_type === 'model/gltf-binary' && a.frame === marco);
     if (malla) {
       // ⚠️ La malla es OPCIONAL para las coronas: si no se puede leer, se pierden el relieve
       // y la numeración por malla, no las coronas, que no necesitan nada de ella.
@@ -701,10 +718,14 @@ export class Visor {
     this.apariencia.enciendeEncia(si);
   }
 
-  /** Encuadra sobre la apariencia, o sobre la primera capa si no la hay. */
-  encuadra(): void {
+  /** La caja de la apariencia, o la de la primera capa si no la hay. */
+  get caja(): Box3 | null {
     const cual = this.splats.apariencia?.id ?? this.splats.capas[0]?.id;
-    const caja = cual ? this.splats.caja(cual) : null;
+    return cual ? this.splats.caja(cual) : null;
+  }
+
+  encuadra(): void {
+    const { caja } = this;
     if (caja) this.escena.encuadraCaja(caja);
   }
 
@@ -719,7 +740,7 @@ export class Visor {
     this.apariencia.resalta(fdi);
   }
 
-  /** El centro de una pieza en el marco canónico, o `null` si nada de lo dibujado la numera. */
+  /** El centro de una pieza en el marco de la escena, o `null` si nada de lo dibujado la numera. */
   centroDe(fdi: number): Vector3 | null {
     return this.splats.centroDe(fdi);
   }

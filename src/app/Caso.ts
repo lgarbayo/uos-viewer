@@ -8,22 +8,33 @@
  * pintar se acumula junto a los reparos del loader.
  */
 
+import { Vector3, type Box3 } from 'three';
+
 import type { CapaClinica, Pieza } from '../uos/Clinico';
 import { leeClinico, porPieza } from '../uos/Clinico';
 import { EXTENSIONES_CONOCIDAS, type Lectura } from '../uos/Identificadores';
 import { leeInferencias, type InferenciaClinica } from '../uos/Inferencia';
-import type { Manifiesto } from '../uos/Manifest';
-import { BlobReader } from '../uos/Reader';
-import { UosLoader, type Reparo } from '../uos/UosLoader';
-import { colocaEnCanonico, type Colocacion } from './Marcos';
+import type { Manifiesto, Visita } from '../uos/Manifest';
+import type { Reparo, UosLoader } from '../uos/UosLoader';
+import { visitasDe } from '../uos/Visitas';
+import type { Camara } from './Escena';
+import { coloca, mueveCamara, type Colocacion, type MarcosDeVisita } from './Marcos';
 import { leeSegmentaciones, type Margen, type FronteraPieza, type Segmentacion } from './Segmentacion';
 import type { InfoApariencia, InfoEscaner, InfoHueso, InfoRaices, Visor } from './Visor';
 
+/** Un contenedor abierto y cuál de sus visitas se enseña. */
+export interface Abierto {
+  readonly fichero: File;
+  readonly uos: UosLoader;
+  /** `null` sólo si el manifiesto no declara ninguna. */
+  readonly visita: Visita | null;
+}
+
 export interface VistaJSON {
-  id: string;
-  label: string;
-  visit: string;
-  camera: { position: number[]; target: number[]; up: number[]; fov?: number };
+  readonly id: string;
+  readonly label: string;
+  readonly visit: string;
+  readonly camera: Camara;
 }
 
 /** Lo que el registro de fidelidad declara de un asset. Declaración del emisor, no prueba. */
@@ -57,14 +68,16 @@ export interface VolumenCaso {
   readonly cortes: number;
   /** No viaja dentro: sólo se puede ver si alguien abre su carpeta. */
   readonly externo: boolean;
-  /** `null` si ninguna registración declarada une su marco con el canónico. */
+  /** `null` si ninguna registración declarada une su marco con el de la escena. */
   readonly colocacion: Colocacion | null;
 }
 
-export interface Caso {
-  /** El propio fichero: el lector de cortes lo vuelve a abrir en su Worker. */
-  readonly fichero: File;
-  readonly uos: UosLoader;
+/** Lo que se enseña de UNA visita. */
+export interface Caso extends Abierto {
+  /** El contenedor, dando sólo lo de esta visita. `uos` lo da entero. */
+  readonly deVisita: UosLoader;
+  /** El de la escena es también el de las cámaras de `vistas`, y al que se lleva el CBCT. */
+  readonly marcos: MarcosDeVisita;
   readonly manifiesto: Manifiesto;
   readonly formato: Formato;
   readonly vistas: readonly VistaJSON[];
@@ -110,17 +123,19 @@ export interface Caso {
   readonly margen: { readonly id: string; readonly margen: Margen } | null;
 }
 
-export async function abreCaso(fichero: File, visor: Visor): Promise<Caso> {
-  await visor.vacia();
-  const uos = await UosLoader.abrir(new BlobReader(fichero));
-  const vistas = await uos.vistas<VistaJSON>();
+export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
+  const { uos: entero, visita } = abierto;
+  const gen = await visor.vacia();
+  // Con una sola visita no se filtra: un asset que la nombre mal se sigue enseñando, como siempre.
+  const uos = visita && visitasDe(entero.manifiesto).length > 1 ? entero.deVisita(visita.id) : entero;
 
   // ⚠️ **Las capas GAUSSIANAS son lo único que se dibuja, y son EL MODELO.** El contenedor
   // lleva sólo el campo gaussiano y el manifiesto —el escaneo original viaja fuera,
   // nombrado por su sha256—, así que no hay malla que enseñar mientras.
-  const { avisos, region, apariencia, hueso, escaner, escanerFallido, raices, encia, etiquetas } =
-    await visor.carga(uos);
+  const { marcos, avisos, region, apariencia, hueso, escaner, escanerFallido, raices, encia,
+    etiquetas } = await visor.carga(uos, gen);
 
+  const vistas = await vistasDe(uos, marcos.escena, visor.caja);
   if (vistas[0]) visor.escena.aplicaVista(vistas[0].camera);
   else visor.encuadra();
 
@@ -142,14 +157,14 @@ export async function abreCaso(fichero: File, visor: Visor): Promise<Caso> {
   }
   const { inferencias, fallos } = await leeInferencias(uos);
   avisos.push(...fallos);
-  const volumen = volumenDe(uos, avisos);
+  const volumen = volumenDe(uos, marcos.escena, avisos);
 
   // `reparos` del loader es de sólo lectura a propósito —es lo que el contenedor
   // incumple—, así que lo que falle AL PINTAR se acumula aparte y se muestra junto.
   const reparos: Reparo[] = [...uos.reparos, ...avisos.map((t) => ({ grave: false, texto: t }))];
 
   let fidelidad: FidelidadAsset[] | null = null;
-  const asset = uos.porPrioridad.find((a) => a.id === 'asset.fidelity_provenance');
+  const asset = entero.porPrioridad.find((a) => a.id === 'asset.fidelity_provenance');
   if (asset) {
     try {
       const audit = JSON.parse(new TextDecoder().decode(await uos.bytes(asset))) as {
@@ -184,21 +199,24 @@ export async function abreCaso(fichero: File, visor: Visor): Promise<Caso> {
   const conFrontera = numeradora?.frontera ? numeradora : segmentaciones.find((s) => s.frontera);
   const conMargen = numeradora?.margen ? numeradora : segmentaciones.find((s) => s.margen);
 
+  // La convención del spec es `view.pieza_24`. En la segunda visita de un contenedor ese id ya
+  // está cogido, y no hay convención para el suyo: se acepta con lo que lleve delante o detrás.
   const vistaDePieza = new Map<number, VistaJSON>();
+  const generales: VistaJSON[] = [];
   for (const v of vistas) {
-    const n = /^view\.pieza_(\d+)$/.exec(v.id);
-    if (n) vistaDePieza.set(Number(n[1]), v);
+    const fdi = Number(/pieza_(\d\d)(?!\d)/.exec(v.id)?.[1]);
+    if (fdi && !vistaDePieza.has(fdi)) vistaDePieza.set(fdi, v);
+    else generales.push(v);
   }
-  const generales = vistas.filter(
-    (v) => !vistaDePieza.has(Number(/\d+$/.exec(v.id)?.[0] ?? -1)));
 
   // Si el contenedor no trae `region_id`, no hay selección y la interfaz no promete una
   // que no existe.
   const capaFdi = visor.splats.capas.find((c) => c.conFdi && c.conPieza > 0) ?? null;
 
   return {
-    fichero,
-    uos,
+    ...abierto,
+    deVisita: uos,
+    marcos,
     manifiesto: uos.manifiesto,
     // ⚠️ Al final: las traducciones se apuntan según se leen los sidecars.
     formato: {
@@ -242,12 +260,29 @@ export async function abreCaso(fichero: File, visor: Visor): Promise<Caso> {
   };
 }
 
-function volumenDe(uos: UosLoader, avisos: string[]): VolumenCaso | null {
+/**
+ * Las vistas guardadas de lo que da `uos`, con sus cámaras en el marco de la escena.
+ *
+ * El spec las escribe en el canónico (§7). ⚠️ Si la visita no conecta con él, su cámara no puede
+ * estar ahí: no enseñaría nada de esa visita. Se lee entonces en el marco de la escena, tal como
+ * viene, y sólo vale si mira a algo que esté dibujado (`caja`).
+ */
+export async function vistasDe(
+  uos: UosLoader, marco: string, caja: Box3 | null,
+): Promise<VistaJSON[]> {
+  const suyas = (await uos.vistas<VistaJSON>())
+    .filter((v) => uos.visita === null || v.visit === uos.visita);
+  const c = coloca(uos.manifiesto, uos.manifiesto.canonical_frame.id, marco);
+  if (!c) return suyas.filter((v) => caja?.containsPoint(new Vector3().fromArray(v.camera.target)));
+  return c.pasos.length ? suyas.map((v) => ({ ...v, camera: mueveCamara(v.camera, c) })) : suyas;
+}
+
+function volumenDe(uos: UosLoader, marco: string, avisos: string[]): VolumenCaso | null {
   const v = uos.de('volume')[0];
   if (!v) return null;
   let colocacion: Colocacion | null = null;
   try {
-    colocacion = colocaEnCanonico(uos.manifiesto, v.frame);
+    colocacion = coloca(uos.manifiesto, v.frame, marco);
   } catch (e) {
     avisos.push(`${v.id}: ${e instanceof Error ? e.message : String(e)}`);
   }
