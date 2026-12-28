@@ -9,7 +9,7 @@ el punto de que UOS sea un formato y no *el formato de alguien*.
 
 ```bash
 npm install
-npm run dev          # arrastra un .uos a la ventana
+npm run dev          # arrastra un .uos a la ventana, o dos para verlos lado a lado
 npm test             # los tests del lector (ver más abajo)
 npm run sintetico    # escribe casos inventados en casos-sinteticos/, para abrirlos
 ```
@@ -92,7 +92,8 @@ existe.
   `__uosDiagnostico()` en la consola cuenta contextos WebGL y workers vivos. Medido con un
   caso real: al arrancar, 2 contextos creados, 1 perdido, **1 vivo**; un segundo `Visor`
   con el contenedor cargado sube a 2 contextos y 2 workers, y tras su `dispose` vuelve a
-  **1 y 1**. El contador no entra en el build de producción.
+  **1 y 1**. Con dos visitas lado a lado es lo mismo: 2 y 2, y **1 y 1** al quedarse con una. El
+  contador no entra en el build de producción.
 
 ## Qué lo separa de un visor cualquiera
 
@@ -167,8 +168,8 @@ navegador y no sale del equipo.
   cuentan: son iguales en dos pacientes del mismo aparato.
 
 **Dónde se corta.** El centro de la pieza es la mediana de las gaussianas que llevan su código. Va
-del marco canónico al del CBCT por la inversa de las registraciones declaradas (`Marcos.ts`), y sin
-un camino no hay cortes. **Esa colocación falla del orden de 1–3 mm** y casi nunca la ha comprobado
+del marco en el que se dibuja al del CBCT por la inversa de las registraciones declaradas
+(`Marcos.ts`), y sin un camino no hay cortes. **Esa colocación falla del orden de 1–3 mm** y casi nunca la ha comprobado
 una persona: el panel lo dice junto a la imagen, con el residuo que declara la registración.
 
 **Nunca se interpola donde no hay corte.** Hay CBCT que llegan con cortes sueltos. El axial es
@@ -197,6 +198,54 @@ píxeles que `pydicom` en los 879 cortes de dos series reales.
 Todo esto va en un Worker, que lee sólo los cortes a ±25 mm de la pieza: uno o dos segundos en un
 caso real.
 
+## Dos visitas, lado a lado
+
+Un `.uos` puede traer varias visitas (`visits[]`), y dos ficheros pueden ser de la misma persona. En
+los dos casos el visor enseña dos a la vez, la más antigua a la izquierda:
+
+- **Un contenedor con varias visitas** se abre ya con las dos últimas.
+- **Dos ficheros** se sueltan a la vez en la ventana, o se abre uno y se pulsa «poner otro al lado».
+
+![Dos visitas del caso sintético con la pieza 16 elegida. En la segunda falta el 26](docs/medios/sintetico-dos-visitas.png)
+
+Cada visita tiene su lienzo, su fecha, sus capas y su ficha. Las cámaras se mueven juntas y la pieza
+elegida es la misma en las dos. El odontograma es uno, con cada casilla partida en dos mitades. Los
+dos lienzos miden siempre lo mismo y las dos cámaras están a la misma distancia: así un diente no
+parece mayor en una visita sólo por el encuadre.
+
+**Si están alineadas lo dice el contenedor, no el visor.** Cada escaneo tiene su propio marco, así que
+dos visitas son dos marcos:
+
+| | Qué hacen las cámaras | Qué se lee encima |
+|---|---|---|
+| Una registración declarada une los dos escaneos | miran al mismo punto de la boca | con cuál, su residuo y si alguien la ha verificado |
+| Nadie la ha declarado | cada una parte de su propia vista guardada, y desde ahí giran a la vez | que **no están alineadas** |
+
+Que dos marcos se llamen igual no une nada: todos los ficheros de un emisor usan los mismos nombres, y
+dentro de un contenedor el spec da por falso que dos visitas compartan marco. Por eso **dos ficheros
+no salen nunca como alineados**.
+
+![Dos ficheros abiertos a la vez, con el aviso de que no están alineados](docs/medios/sintetico-dos-ficheros.png)
+
+**Lo que no hace, a propósito:**
+
+- **No las superpone.** Lo único que cruza de un lienzo a otro es la cámara (`src/app/Pareja.ts`), y el
+  `Visor` se niega a cargar un contenedor con varias visitas si no se le dice cuál.
+- **No dice qué ha cambiado.** Ni milímetros, ni mapas de color, ni una lista de diferencias. Eso ya
+  sería una función de producto sanitario.
+- **No da por hecho que sean de la misma persona.** Compara el `subject` de los dos ficheros. Si no
+  coincide, avisa en rojo. Si coincide, pide que se compruebe: el seudónimo lo pone el emisor, y nada
+  impide que se lo ponga igual a dos pacientes.
+
+**Límites:**
+
+- Se ven dos visitas a la vez, no más. Con tres o más, cada lado tiene un desplegable.
+- Los cortes del CBCT salen con una sola visita a la vista («ver sólo ésta»).
+- Una visita sin nada que dibujar, como unas fotos o un informe, no se ofrece.
+- Sin registrar, sólo se ofrecen las vistas que guardan las dos, y se emparejan por id o por nombre
+  porque el formato no dice cuáles son la misma. Si no hay ninguna, cada visita sale encuadrada por su
+  cuenta, y se dice.
+
 ## Estado frente al §11 del spec
 
 Lo implementado es el **§11.1 (pipeline de carga)** y los pasos **1 y 3 del §11.2**. Lo
@@ -210,7 +259,7 @@ demás está por hacer y aquí queda escrito cuál es cuál, para que nadie lo d
 | Verificación `sha256` por asset, a petición | **sí** |
 | Sacar un asset al disco, verificando el hash antes (§8: export ⇒ obligatoria) | **sí** |
 | Grafo de marcos: los que no conectan con el canónico se declaran | **sí** |
-| Colocar una capa en el canónico con las registraciones declaradas | **sí**, el campo CBCT (`Marcos.ts`) |
+| Colocar una capa en el marco de la escena con las registraciones declaradas | **sí**, el campo CBCT (`Marcos.ts`) |
 | Vistas guardadas (§7): aplicar una a la cámara | **sí** |
 | Assets-directorio (serie DICOM): un corte suelto por rango | **sí** |
 | Sidecar del volumen (§5.2) | **sí**: con él se coteja la cabecera de cada corte |
@@ -219,7 +268,9 @@ demás está por hacer y aquí queda escrito cuál es cuál, para que nadie lo d
 | **3. GS pass** — splats por capa, encendibles | **sí** · densidad aditiva + apariencia rasterizada (ver abajo) |
 | **4. Overlays** — MPR, clip planes, mediciones, anotaciones | **en parte**: los tres cortes de la pieza elegida, sin moverlos ni medir |
 | Picking semántico → código FDI, con resaltado de la pieza | **sí**, por gaussiana (`region_id`) |
-| MPR sincronizado · timeline dual · deep-links | no |
+| Timeline dual, entre visitas: la misma vista en dos, lado a lado | **sí**, sin calcular diferencias |
+| Timeline dual, dentro de una sesión: cursor de señal | no |
+| MPR sincronizado · deep-links | no |
 | `SignalLoader` · `DerivedLoader` | no |
 | `raw.zst` del volumen (`fzstd`) | no |
 
@@ -395,7 +446,7 @@ gaussiano del CBCT. No hay mallas sólidas.
 - **Hueso y raíces**: el campo **medido** del CBCT (perfil de gemelo, sin la columna
   `source_modality` del compuesto), en gris translúcido. Es tejido duro por encima del
   umbral del emisor, **no una segmentación de hueso**, y el panel lo dice. Se coloca con
-  las registraciones que **declara** el manifiesto, compuestas hasta el marco canónico. Si
+  las registraciones que **declara** el manifiesto, compuestas hasta el marco de la escena. Si
   no hay camino, la capa no se dibuja, porque colocarla a ojo sería inventar un
   alineamiento. Sale encendido salvo que la cadena sea *provisional* (§6). Si está *sin
   verificar*, se enciende igualmente y se dice al lado.
@@ -472,8 +523,14 @@ El resto usa un **caso sintético** que se genera en memoria (`tests/sintetico/`
 hecha con fórmulas, sin datos de nadie, con todas las capas que el visor sabe leer. El mismo
 caso se escribe con los nombres de la 0.4, de la 0.3 y de antes del formato, y lo que se lee de
 cada uno tiene que coincidir. `npm run sintetico -- carpeta` lo guarda en disco para abrirlo en
-el visor: `sintetico.uos` con su CBCT aparte, en una carpeta DICOM, y otro con el CBCT dentro y con
-cortes sueltos. El generador escribe también esa serie DICOM (`tests/sintetico/dicom.ts`), con un
+el visor:
+
+- `sintetico.uos`, con su CBCT aparte en una carpeta DICOM, y otro con el CBCT dentro y con cortes
+  sueltos.
+- Uno con dos visitas registradas entre sí, y el mismo sin registrar. En la segunda falta una muela.
+- `sintetico-revision.uos`, esa segunda visita en un fichero aparte, para abrirla junto al primero.
+
+El generador escribe también esa serie DICOM (`tests/sintetico/dicom.ts`), con un
 nombre de paciente inventado que los tests buscan en todo lo que sale del lector.
 
 ## Y qué NO es
