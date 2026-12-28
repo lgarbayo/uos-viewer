@@ -17,6 +17,7 @@ import { sha256Hex } from './Huella';
 import { canonico, comoLeer, EXTENSIONES_CONOCIDAS, UOS_VERSION, type Lectura } from './Identificadores';
 import type { Asset, ClaseAsset, Manifiesto, Registro } from './Manifest';
 import type { Reader } from './Reader';
+import { visitasDe } from './Visitas';
 import { ZipReader } from './ZipReader';
 
 export const MANIFIESTO = 'manifest.json';
@@ -29,15 +30,16 @@ export interface Reparo {
 }
 
 export class UosLoader {
-  private readonly cache = new Map<string, Uint8Array>();
-  private readonly traducidos = new Map<string, string>();
-
   private constructor(
     private readonly zip: ZipReader,
     readonly manifiesto: Manifiesto,
     readonly reparos: readonly Reparo[],
     /** Si la versión que declara es la de este visor, una anterior o una posterior. */
     readonly lectura: Lectura,
+    /** La visita a la que se limita, o `null` si da los assets de todas. Ver `deVisita`. */
+    readonly visita: string | null = null,
+    private readonly cache = new Map<string, Uint8Array>(),
+    private readonly traducidos = new Map<string, string>(),
   ) {}
 
   static async abrir(origen: Reader): Promise<UosLoader> {
@@ -108,6 +110,18 @@ export class UosLoader {
       });
     }
 
+    // Con varias visitas sólo se enseña lo de cada una, así que lo de ninguna no saldría nunca.
+    const visitas = new Set(visitasDe(manifiesto).map((v) => v.id));
+    const deNinguna = manifiesto.assets.filter((a) => !visitas.has(a.visit));
+    if (visitas.size > 1 && deNinguna.length) {
+      reparos.push({
+        grave: true,
+        texto:
+          `${deNinguna.map((a) => `\`${a.id}\``).join(', ')}: su visita no está entre las que ` +
+          'declara el manifiesto, y no se enseña con ninguna.',
+      });
+    }
+
     const uos = new UosLoader(zip, manifiesto, reparos, lectura);
     // Los nombres antiguos del manifiesto se apuntan al abrir. Los de los sidecars, cuando se
     // leen: `canonico` apunta cada uno que traduce.
@@ -136,11 +150,22 @@ export class UosLoader {
     return [...this.traducidos].sort(([a], [b]) => a.localeCompare(b));
   }
 
+  /**
+   * El mismo contenedor, dando sólo los assets de una visita. Comparte lo ya leído.
+   *
+   * ⚠️ **Es lo que impide dibujar dos visitas una encima de otra.** Casi todo se busca por su
+   * clase («la primera apariencia», «la primera malla»), y en un contenedor con dos visitas eso
+   * mezclaría la malla de una con el color de la otra sin que nada fallara.
+   */
+  deVisita(id: string): UosLoader {
+    return new UosLoader(this.zip, this.manifiesto, this.reparos, this.lectura, id,
+      this.cache, this.traducidos);
+  }
+
   /** Los assets en el orden en que conviene cargarlos: menor `load_priority` primero. */
   get porPrioridad(): readonly Asset[] {
-    return [...this.manifiesto.assets].sort(
-      (a, b) => a.load_priority - b.load_priority || a.id.localeCompare(b.id),
-    );
+    return this.manifiesto.assets.filter((a) => this.visita === null || a.visit === this.visita)
+      .sort((a, b) => a.load_priority - b.load_priority || a.id.localeCompare(b.id));
   }
 
   de(clase: ClaseAsset): readonly Asset[] {
