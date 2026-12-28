@@ -95,13 +95,17 @@ export class Escena {
   /** Medio alto del frustum ortográfico, en mm. Lo fija `encuadraCaja`. */
   private medioAlto = 50;
   /**
-   * El manejador de `resize`, guardado para poder QUITARLO.
+   * Sigue el tamaño del LIENZO, y no el de la ventana: también cambia cuando la interfaz pone
+   * algo a su lado.
    *
-   * ⚠️ Antes era una flecha anónima colgada de `window` para siempre: con una sola escena
-   * por página daba igual, pero React monta y desmonta (en desarrollo, dos veces seguidas
-   * con el modo estricto), y cada escena muerta seguía redimensionando un renderer liberado.
+   * ⚠️ Se dibuja en el mismo momento. Cambiar de tamaño borra el lienzo, y esto salta después
+   * del fotograma: sin redibujar, cada cambio daría un parpadeo negro. Y se guarda para poder
+   * soltarlo: una escena muerta seguiría redimensionando un renderer liberado.
    */
-  private readonly alRedimensionar = (): void => this.redimensiona();
+  private readonly vigia = new ResizeObserver(() => {
+    this.redimensiona();
+    this.dibuja();
+  });
   private readonly fondo: Mesh<PlaneGeometry, ShaderMaterial>;
 
   /** La cámara que se está usando. Cambia con `ponOrtografica`. */
@@ -159,12 +163,12 @@ export class Escena {
     // 90 mm mirada desde 95 cada rueda salta demasiado.
 
     this.redimensiona();
-    addEventListener('resize', this.alRedimensionar);
+    this.vigia.observe(lienzo);
   }
 
   /**
    * Suelta TODO lo que la escena tiene vivo: los controles (que escuchan el lienzo), el
-   * listener de `resize` y el contexto WebGL.
+   * vigía del tamaño y el contexto WebGL.
    *
    * ⚠️ **`forceContextLoss` y no sólo `dispose`.** `renderer.dispose()` libera los recursos
    * de three pero deja el contexto vivo hasta que el recolector se lleve el lienzo, y el
@@ -175,7 +179,7 @@ export class Escena {
    * monte otra escena tiene que traer un lienzo nuevo (ver `Visor`).
    */
   dispose(): void {
-    removeEventListener('resize', this.alRedimensionar);
+    this.vigia.disconnect();
     this.fondo.geometry.dispose();
     this.fondo.material.dispose();
     this.controles.dispose();

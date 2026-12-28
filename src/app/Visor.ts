@@ -13,6 +13,8 @@
  * arrancaría sobre un contexto muerto. Un lienzo por montaje evita la trampa entera.
  */
 
+import type { Vector3 } from 'three';
+
 import type { UosLoader } from '../uos/UosLoader';
 import { leeEtiquetas } from '../uos/Etiquetas';
 import { leeGlb } from '../uos/Glb';
@@ -260,7 +262,7 @@ export class Visor {
 
   /**
    * Suelta TODO: el bucle, el rasterizador de splats y sus workers, la geometría, el
-   * destino del picking, los controles, el listener de `resize`, el contexto WebGL y el
+   * destino del picking, los controles, el vigía del tamaño, el contexto WebGL y el
    * lienzo. Es la limpieza del efecto de React.
    *
    * ⚠️ El contexto se suelta DESPUÉS de que el `DropInViewer` termine de liberarse: su
@@ -715,6 +717,11 @@ export class Visor {
   resalta(fdi: number | null): void {
     this.splats.resalta(fdi);
     this.apariencia.resalta(fdi);
+  }
+
+  /** El centro de una pieza en el marco canónico, o `null` si nada de lo dibujado la numera. */
+  centroDe(fdi: number): Vector3 | null {
+    return this.splats.centroDe(fdi);
   }
 
   /**

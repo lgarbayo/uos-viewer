@@ -24,6 +24,7 @@ import { ProveedorIdioma, SelectorIdioma, useEleccionIdioma, type Idioma } from 
 import { InterruptorTema } from './InterruptorTema';
 import { Modal } from './Modal';
 import { Odontograma } from './Odontograma';
+import { PanelCortes } from './PanelCortes';
 import { PanelClinico } from './PanelClinico';
 import { PanelContenedor } from './PanelContenedor';
 import { Portada } from './Portada';
@@ -34,7 +35,7 @@ import { useVisor } from './useVisor';
 
 type Estado =
   | { readonly fase: 'vacio' }
-  | { readonly fase: 'abriendo'; readonly nombre: string }
+  | { readonly fase: 'abriendo' }
   | { readonly fase: 'error'; readonly mensaje: string }
   | { readonly fase: 'abierto'; readonly caso: Caso };
 
@@ -105,7 +106,7 @@ export function App() {
     // ficha de una pieza del primero y el resaltado encendido sobre otra arcada.
     setSeleccion({ tipo: 'ninguna' });
     setAbierto(null);
-    setEstado({ fase: 'abriendo', nombre: fichero.name });
+    setEstado({ fase: 'abriendo' });
     try {
       const c = await abreCaso(fichero, visor);
       if (n !== aperturas.current) return;
@@ -128,6 +129,8 @@ export function App() {
     visor?.resalta(fdi);
     setSeleccion(fdi === null ? { tipo: 'ninguna' } : { tipo: 'pieza', fdi });
   }, [visor]);
+
+  const centroDe = useCallback((fdi: number) => visor?.centroDe(fdi) ?? null, [visor]);
 
   // El fondo 3D sigue al tema. También al montar: un visor nuevo arranca con el de ahora.
   useEffect(() => { visor?.ponTema(tema); }, [visor, tema]);
@@ -285,6 +288,11 @@ export function App() {
       )}
 
       {caso && (
+        <PanelCortes caso={caso} centroDe={centroDe}
+          fdi={seleccion.tipo === 'pieza' ? seleccion.fdi : null} />
+      )}
+
+      {caso && (
         <Odontograma segmentadas={caso.segmentadas} piezas={caso.piezas}
           frontera={caso.frontera}
           seleccionada={seleccion.tipo === 'pieza' ? seleccion.fdi : null}
@@ -300,8 +308,7 @@ export function App() {
       )}
 
       {estado.fase !== 'abierto' && (
-        <Portada estado={estado.fase === 'abriendo' ? { abriendo: estado.nombre }
-          : estado.fase === 'error' ? { error: estado.mensaje } : null} />
+        <Portada estado={estado} />
       )}
 
       {caso && abierto === 'contenedor' && modales && (

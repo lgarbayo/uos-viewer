@@ -7,11 +7,12 @@
  * contar nada.
  */
 
-import { useLayoutEffect, useRef } from 'react';
+import { useRef } from 'react';
 
 import { aCss, type Pieza } from '../../uos/Clinico';
 import type { Caso } from '../Caso';
 import { useIdioma, type Idioma } from './idioma';
+import { useAltoPublicado } from './useAltoPublicado';
 
 const ARCADAS: readonly (readonly ['superior' | 'inferior', readonly number[]])[] = [
   ['superior', [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28]],
@@ -65,26 +66,9 @@ export function Odontograma({ segmentadas, piezas, frontera, seleccionada, alPul
   const raiz = useRef<HTMLDivElement>(null);
   const hay = new Set(segmentadas);
 
-  /*
-   * Publica el alto REAL de la carta para que la ficha flotante sepa dónde acaba.
-   *
-   * ⚠️ Sin esto la ficha se metía por debajo del odontograma y su último párrafo quedaba
-   * cortado a media frase. El alto depende del texto de la leyenda, de la fuente y del
-   * ancho de la ventana —la leyenda envuelve—, así que hay que medirlo y volver a medirlo.
-   */
-  useLayoutEffect(() => {
-    const el = raiz.current;
-    if (!el) return;
-    const raizDoc = document.documentElement;
-    const mide = (): void => raizDoc.style.setProperty('--alto-carta', `${el.offsetHeight}px`);
-    mide();
-    const ro = new ResizeObserver(mide);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      raizDoc.style.setProperty('--alto-carta', '0px');
-    };
-  }, []);
+  // La ficha flotante y los cortes se apoyan en la carta. Con un alto fijo se metían por debajo y
+  // el último párrafo de la ficha quedaba cortado a media frase.
+  useAltoPublicado(raiz, '--alto-carta');
 
   return (
     <div id="odontograma" ref={raiz}>
