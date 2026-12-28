@@ -7,7 +7,7 @@
 
 import { Euler, Matrix4, Vector3 } from 'three';
 
-import type { Registro } from '../../src/uos/Manifest';
+import type { Registro, Visita } from '../../src/uos/Manifest';
 import { Arcada, type OpcionesArcada, type Vec3 } from './arcada';
 import {
   escribeUos, NOMBRES, sha256, type AssetSintetico, type DescripcionUos, type Nombres,
@@ -17,11 +17,29 @@ import { apariencia, campoCbct, compuesto, type CapaSintetica } from './gaussian
 
 export const MARCO_ESCANER = 'frame.ios_master';
 export const MARCO_CBCT = 'frame.ct_001';
+export const MARCO_ESCANER_2 = 'frame.ios_v2';
+export const MARCO_CBCT_2 = 'frame.ct_v2';
 
 /** Del CBCT al escáner: un giro y un desplazamiento cualesquiera, para que nada coincida. */
 export const CBCT_A_ESCANER: Matrix4 = new Matrix4()
   .makeRotationFromEuler(new Euler(0.09, -0.05, 0.21))
   .setPosition(12, -7, 31);
+
+/**
+ * Lo mismo en la segunda visita, con el escáner en otra postura: cada escaneo tiene sus ejes, y dos
+ * del mismo paciente no se parecen en nada mientras nadie los registre.
+ */
+export const CBCT_A_ESCANER_2: Matrix4 = new Matrix4()
+  .makeRotationFromEuler(new Euler(-1.1, 0.4, 2))
+  .setPosition(-20, 45, 5);
+
+export interface OpcionesSegunda {
+  readonly arcada?: OpcionesArcada;
+  /** Si una registración une su escaneo con el de la primera. */
+  readonly unida: boolean;
+  /** Si esa visita trae también su CBCT. Lo normal en una revisión es que no. */
+  readonly conCbct?: boolean;
+}
 
 export interface OpcionesCaso {
   /** Lo que declara `uos_version`. */
@@ -37,21 +55,55 @@ export interface OpcionesCaso {
   /** Si declara la serie DICOM del CBCT, y si viaja dentro o sólo su huella. */
   readonly cbct?: 'dentro' | 'fuera';
   readonly serie?: OpcionesSerie;
+  readonly visita?: Visita;
+  /** La postura del escáner: del marco en el que se define la arcada al suyo. */
+  readonly aEscaner?: Matrix4;
+  readonly seudonimo?: string;
+  readonly caso?: string;
+  /** Una segunda visita dentro del mismo contenedor. */
+  readonly segunda?: OpcionesSegunda;
   /** Para romper algo a propósito justo antes de escribir. */
   readonly cambia?: (d: DescripcionUos) => DescripcionUos;
+}
+
+/** Lo que hay en una visita: una arcada, vista por un escáner y quizá por un CBCT. */
+interface Toma {
+  readonly visita: Visita;
+  readonly arcada: Arcada;
+  readonly escaner: string;
+  readonly cbct: string | null;
+  readonly aEscaner: Matrix4;
+  /** Va detrás de cada id y cada ruta: dentro de un contenedor no se pueden repetir. */
+  readonly sufijo: string;
 }
 
 export async function casoSintetico(o: OpcionesCaso = {}): Promise<Uint8Array> {
   const n = NOMBRES[o.nombres ?? 'uos'];
   const a = new Arcada(o.arcada);
-  const visit = 'v1';
+  const primera: Toma = { arcada: a, sufijo: '', escaner: MARCO_ESCANER, cbct: MARCO_CBCT,
+    aEscaner: o.aEscaner ?? CBCT_A_ESCANER,
+    visita: o.visita ?? { id: 'v1', date: '2026-01-15', label: 'visita sintética' } };
+  const s = o.segunda;
+  const segunda: Toma | null = s ? { arcada: new Arcada(s.arcada), sufijo: '_v2', escaner: MARCO_ESCANER_2,
+    cbct: s.conCbct ? MARCO_CBCT_2 : null, aEscaner: CBCT_A_ESCANER_2,
+    visita: { id: 'v2', date: '2026-12-10', label: 'revisión sintética' } } : null;
+  const tomas = segunda ? [primera, segunda] : [primera];
+  const deSegundaAPrimera = primera.aEscaner.clone().multiply(CBCT_A_ESCANER_2.clone().invert());
   const d: DescripcionUos = {
     version: o.version ?? '0.4',
-    seudonimo: 'paciente-sintetico',
-    visitas: [{ id: visit, date: '2026-01-15', label: 'visita sintética' }],
-    marcos: [MARCO_ESCANER, MARCO_CBCT],
-    registros: [registro('reg.ct_to_ios', MARCO_CBCT, MARCO_ESCANER, CBCT_A_ESCANER)],
-    vistas: vistasDe(a, visit, CBCT_A_ESCANER),
+    seudonimo: o.seudonimo ?? 'paciente-sintetico',
+    ...(o.caso ? { caso: o.caso } : {}),
+    visitas: tomas.map((t) => t.visita),
+    marcos: tomas.flatMap((t) => (t.cbct ? [t.escaner, t.cbct] : [t.escaner])),
+    registros: [
+      ...tomas.flatMap((t) => t.cbct
+        ? [registro(`reg.ct_to_ios${t.sufijo}`, t.cbct, t.escaner, t.aEscaner)] : []),
+      ...(s?.unida ? [registro('reg.ios_v2_to_ios', MARCO_ESCANER_2, MARCO_ESCANER, deSegundaAPrimera)] : []),
+    ],
+    // El spec escribe las cámaras en el canónico. Sin registrar no hay cómo llevarlas a él, y las
+    // de la segunda van en el marco de su escaneo, que es lo único que su emisor tendría.
+    vistas: tomas.flatMap((t) => vistasDe(t.arcada, t.visita.id,
+      t === segunda && s?.unida ? primera.aEscaner : t.aEscaner, t.sufijo)),
     extensiones: [
       { name: n.extClinica, version: '2.0', uri: 'clinical/observations.json', schema_id: n.clinico,
         description: 'lo que dice el informe de cada pieza' },
@@ -60,9 +112,8 @@ export async function casoSintetico(o: OpcionesCaso = {}): Promise<Uint8Array> {
       { name: n.extCampo, version: '1.0', description: 'el descriptor de cada capa de gaussianas' },
     ],
     assets: [
-      ...capasDeGaussianas(a, n, visit, o),
-      ...clinicos(n, visit),
-      ...(o.cbct ? [volumen({ ...o.serie, arcada: a }, visit, o.cbct === 'fuera')] : []),
+      ...tomas.flatMap((t) => [...capasDeGaussianas(t, n, o), ...clinicos(t, n)]),
+      ...(o.cbct ? [volumen({ ...o.serie, arcada: a }, primera.visita.id, o.cbct === 'fuera')] : []),
     ],
   };
   return escribeUos(o.cambia ? o.cambia(d) : d);
@@ -83,20 +134,18 @@ export function centroDe(fdi: number, a = new Arcada()): { cbct: Vec3; canonico:
 }
 
 function capasDeGaussianas(
-  a: Arcada, n: Nombres, visit: string, o: OpcionesCaso,
+  { arcada: a, escaner, cbct, aEscaner, sufijo, visita: { id: visit } }: Toma, n: Nombres, o: OpcionesCaso,
 ): AssetSintetico[] {
   const paso = o.paso ?? 1.5, porCorona = o.porCorona ?? 60;
-  const campo = campoCbct(a, paso, MARCO_CBCT, n.gemelo);
-  const ajustado = campoCbct(a, paso, MARCO_CBCT, n.ajustado);
-  const mezcla = compuesto(a, paso, porCorona, MARCO_CBCT, n.gemelo);
-  const piel = apariencia(a, porCorona, CBCT_A_ESCANER, MARCO_ESCANER, n.apariencia);
-  const capa = (id: string, c: CapaSintetica, frame: string, prioridad: number): AssetSintetico => ({
-    id: `asset.${id}`, kind: 'mesh_gs_scene', uri: `scene/${id}.ply`, datos: c.ply,
-    tipo: 'application/octet-stream', frame, visit, prioridad, capa: 2,
-    sidecar: { uri: `scene/${id}.gs.json`, json: c.descriptor },
-  });
-  const etiquetas = (id: string, c: CapaSintetica, frame: string): AssetSintetico => ({
-    id: `asset.seg_${id}`, kind: 'derived_seg', uri: `derived/seg_${id}.bin`,
+  const capa = (nombre: string, c: CapaSintetica, frame: string, prioridad: number): AssetSintetico => {
+    const id = nombre + sufijo;
+    return { id: `asset.${id}`, kind: 'mesh_gs_scene', uri: `scene/${id}.ply`, datos: c.ply,
+      tipo: 'application/octet-stream', frame, visit, prioridad, capa: 2,
+      sidecar: { uri: `scene/${id}.gs.json`, json: c.descriptor } };
+  };
+  const etiquetas = (nombre: string, c: CapaSintetica, frame: string): AssetSintetico => {
+    const id = nombre + sufijo;
+    return { id: `asset.seg_${id}`, kind: 'derived_seg', uri: `derived/seg_${id}.bin`,
     datos: new Uint8Array(c.etiquetas.buffer), tipo: 'application/octet-stream', frame, visit,
     prioridad: 40, capa: 3,
     sidecar: { uri: `derived/seg_${id}.meta.json`, json: {
@@ -108,18 +157,23 @@ function capasDeGaussianas(
         indexes: 'un código por gaussiana, en su orden', vocabulary: 'ISO-3950 (FDI)' },
       labels: { present: [...new Set(c.etiquetas)].filter(Boolean).sort((x, y) => x - y),
         n_labelled: c.etiquetas.filter(Boolean).length, n_total: c.etiquetas.length },
-    } },
-  });
+    } } };
+  };
+  const delCbct = (marco: string): AssetSintetico[] => {
+    const ajustado = campoCbct(a, paso, marco, n.ajustado);
+    const mezcla = compuesto(a, paso, porCorona, marco, n.gemelo);
+    return [
+      capa('field', campoCbct(a, paso, marco, n.gemelo), marco, 25),
+      capa('field_fit', { ...ajustado, descriptor: { ...ajustado.descriptor, measured: false } }, marco, 26),
+      capa('composite', mezcla, marco, 27),
+      etiquetas('composite', mezcla, marco),
+    ];
+  };
+  const piel = apariencia(a, porCorona, aEscaner, escaner, n.apariencia);
   return [
-    capa('field', campo, MARCO_CBCT, 25),
-    capa('field_fit', { ...ajustado, descriptor: { ...ajustado.descriptor, measured: false } },
-      MARCO_CBCT, 26),
-    capa('composite', mezcla, MARCO_CBCT, 27),
-    etiquetas('composite', mezcla, MARCO_CBCT),
+    ...(cbct ? delCbct(cbct) : []),
     ...(o.conApariencia === false ? [] : [
-      capa('appearance', piel, MARCO_ESCANER, 24),
-      etiquetas('appearance', piel, MARCO_ESCANER),
-    ]),
+      capa('appearance', piel, escaner, 24), etiquetas('appearance', piel, escaner)]),
   ];
 }
 
@@ -130,8 +184,8 @@ function volumen(serie: OpcionesSerie, visit: string, externo: boolean): AssetSi
 }
 
 /** El informe transcrito y dos valores que propuso un modelo: uno con fuente y otro sin ella. */
-function clinicos(n: Nombres, visit: string): AssetSintetico[] {
-  const informe = `sha256:${sha256('informe sintético')}`;
+function clinicos({ visita: { id: visit }, escaner, sufijo }: Toma, n: Nombres): AssetSintetico[] {
+  const informe = `sha256:${sha256(`informe sintético${sufijo}`)}`;
   const valor = (value: unknown, extra: object = {}) => ({ value, regulatory: { layer: 1 },
     derivation: 'deterministic', confidence: 0.9, agent: 'sintetico@1', source_ref: informe, ...extra });
   const doc = (teeth: unknown[], measurements: unknown[], layer: number) => JSON.stringify({
@@ -140,10 +194,10 @@ function clinicos(n: Nombres, visit: string): AssetSintetico[] {
     review: { note: 'motivos de revisión', reasons: [] },
   });
   const deModelo = (i: number, teeth: unknown[], measurements: unknown[], fuentes: string[]): AssetSintetico => ({
-    id: `asset.clinical_inferred_00${i}`, kind: 'document', uri: `derived/clinical_00${i}.json`,
-    datos: doc(teeth, measurements, 3), tipo: 'application/json', frame: MARCO_ESCANER, visit,
+    id: `asset.clinical_inferred_00${i}${sufijo}`, kind: 'document', uri: `derived/clinical_00${i}${sufijo}.json`,
+    datos: doc(teeth, measurements, 3), tipo: 'application/json', frame: escaner, visit,
     prioridad: 45, capa: 3,
-    sidecar: { uri: `derived/clinical_00${i}.meta.json`, json: {
+    sidecar: { uri: `derived/clinical_00${i}${sufijo}.meta.json`, json: {
       schema: n.inferencia, model: { name: 'lector-sintetico', weights_sha256: null },
       source_assets: fuentes, source_status: fuentes.length ? 'resolved' : 'unresolved',
       encoding: { format: 'json', schema: n.clinico },
@@ -151,15 +205,15 @@ function clinicos(n: Nombres, visit: string): AssetSintetico[] {
   });
   const inferido = { derivation: 'inferred', regulatory: { layer: 3 } };
   return [
-    { id: 'asset.clinical', kind: 'document', uri: 'clinical/observations.json',
+    { id: `asset.clinical${sufijo}`, kind: 'document', uri: `clinical/observations${sufijo}.json`,
       datos: doc([
         { fdi: '11', n_roots: valor(1), findings: { ...valor([
           { system: null, code: null, display: 'hallazgo inventado', provenance: { source_ref: informe } }]) } },
-        { fdi: '16', n_roots: valor(2), ph: valor(6.8) },
+        { fdi: '16', n_roots: valor(2), ph: valor(sufijo ? 7.1 : 6.8) },
       ], [{ name: 'índice inventado', value: 1.5, unit: 'mm', side: null, normal_min: 0,
         normal_max: 3, out_of_range: false, text: 'medida inventada' }], 1),
-      tipo: 'application/json', frame: MARCO_ESCANER, visit, prioridad: 15 },
-    deModelo(0, [{ fdi: '16', n_canals: valor(4, inferido) }], [], ['asset.clinical']),
+      tipo: 'application/json', frame: escaner, visit, prioridad: 15 },
+    deModelo(0, [{ fdi: '16', n_canals: valor(4, inferido) }], [], [`asset.clinical${sufijo}`]),
     deModelo(1, [], [{ name: 'medida que propuso un modelo', value: 7, unit: 'mm', side: null,
       normal_min: null, normal_max: null, out_of_range: false, text: '' }], []),
   ];

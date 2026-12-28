@@ -7,7 +7,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { casoSintetico } from './caso';
+import { casoSintetico, CBCT_A_ESCANER_2 } from './caso';
 import { alturasSeguidas, serieSintetica } from './dicom';
 
 const carpeta = process.argv[2] ?? 'casos-sinteticos';
@@ -28,6 +28,17 @@ for (const corte of serieSintetica(serie)) {
   await writeFile(join(carpeta, 'cbct-sintetico', corte.nombre), corte.datos);
 }
 console.log(`${join(carpeta, 'cbct-sintetico')} · la serie DICOM que declara`);
+
+// Dos visitas en un contenedor: la segunda sólo trae escaneo, y le falta una muela.
+const revision = { sin: [26], desgaste: { 21: 1.5 } };
+await escribe('sintetico-dos-visitas.uos',
+  await casoSintetico({ ...detalle, segunda: { arcada: revision, unida: true } }));
+await escribe('sintetico-dos-visitas-sin-unir.uos',
+  await casoSintetico({ ...detalle, segunda: { arcada: revision, unida: false } }));
+// Y la misma revisión como contenedor aparte, para abrirlo a la vez que `sintetico.uos`.
+await escribe('sintetico-revision.uos', await casoSintetico({ ...detalle, arcada: revision,
+  aEscaner: CBCT_A_ESCANER_2, caso: 'urn:uuid:00000000-0000-4000-8000-000000000002',
+  visita: { id: 'v1', date: '2026-12-10', label: 'revisión sintética' } }));
 
 // Y otro con el CBCT dentro y con cortes sueltos: una serie de la que faltan más de la mitad.
 const sueltos = alturasSeguidas(0.3).filter((_, i) => i % 13 < 4 || (i > 55 && i % 5 === 0));

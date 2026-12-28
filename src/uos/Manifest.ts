@@ -87,8 +87,9 @@ export interface Registro {
 
 export interface Visita {
   readonly id: string;
+  /** ISO, y a veces sólo el año. Desplazada si lo dice `deidentification`. */
   readonly date: string;
-  readonly label: string;
+  readonly label?: string | null;
 }
 
 /**
@@ -112,6 +113,11 @@ export interface Manifiesto {
   readonly generator: Readonly<Record<string, string>>;
   readonly phi_state: EstadoPHI;
   readonly subject: { readonly pseudonym: string; readonly fhir_patient?: string | null };
+  /** Qué se hizo para quitar la identidad. Las opciones, con los nombres de DICOM PS3.15. */
+  readonly deidentification?: {
+    readonly options?: readonly string[];
+    readonly date_shift_days?: number | null;
+  } | null;
   readonly canonical_frame: Frame;
   readonly frames: readonly Frame[];
   readonly visits: readonly Visita[];
