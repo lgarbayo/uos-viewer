@@ -66,14 +66,15 @@ describe('llevar un marco a otro con las registraciones declaradas', () => {
   });
 
   it('declara si la cadena es provisional o está sin verificar', () => {
-    const sinFirmar = coloca(manifiesto([
-      { source_frame: 'ct', target_frame: 'ios', method: 'auto_dl' }]), 'ct', 'ios')!;
-    expect(sinFirmar.provisional).toBe(true);
-    expect(sinFirmar.sinVerificar).toBe(true);
-    const firmada = coloca(manifiesto([
-      { source_frame: 'ct', target_frame: 'ios', verified_by: 'dr' }]), 'ct', 'ios')!;
-    expect(firmada.provisional).toBe(false);
-    expect(firmada.sinVerificar).toBe(false);
+    const de = (r: Partial<Registro>) =>
+      coloca(manifiesto([{ source_frame: 'ct', target_frame: 'ios', ...r }]), 'ct', 'ios')!;
+    // La calculó un programa, con el método que sea: cuenta quién, no cómo.
+    for (const r of [{ operator: 'auto:fusion@0.3.0' }, { method: 'auto_dl' }]) {
+      expect(de(r)).toMatchObject({ provisional: true, sinVerificar: true });
+      expect(de({ ...r, verified_by: 'dr' })).toMatchObject({ provisional: false, sinVerificar: false });
+    }
+    // La hizo una persona, y otra no la ha mirado.
+    expect(de({ operator: 'dr' })).toMatchObject({ provisional: false, sinVerificar: true });
   });
 
   it('una matriz que no es 4×4 falla en vez de colocar mal', () => {

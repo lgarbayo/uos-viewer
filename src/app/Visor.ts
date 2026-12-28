@@ -479,10 +479,10 @@ export class Visor {
             const capa = this.splats.capas.find((c) => c.id === a.id)!;
             const { x, y, z } = campo.columnas;
             const cortes = x && y && z ? mideCortes(x, y, z, campo.n) : null;
-            // Opción A, decidida: encendido salvo que la colocación sea PROVISIONAL (§6:
-            // automática y sin firmar). Sin verificar sí se enciende, y se dice al lado.
-            // Y apagado si faltan cortes: sale como una persiana, y se dice por qué.
-            const encendidaDeSalida = !colocacion.provisional && !cortes?.incompleto;
+            // Encendido aunque la colocación sea PROVISIONAL (§6: automática y sin firmar): el
+            // formato pide decirlo, no esconderlo, y se dice al lado.
+            // Apagado si faltan cortes: sale como una persiana, y se dice por qué.
+            const encendidaDeSalida = !cortes?.incompleto;
             hueso = { id: a.id, rol: d.role ?? a.id, medida: d.measured === true,
               marco: a.frame, colocacion, dibujadas: capa.dibujadas, total: capa.n, cortes,
               encendidaDeSalida };
