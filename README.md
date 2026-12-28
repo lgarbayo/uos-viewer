@@ -11,7 +11,7 @@ el punto de que UOS sea un formato y no *el formato de alguien*.
 npm install
 npm run dev          # arrastra un .uos a la ventana
 npm test             # los tests del lector (ver más abajo)
-npm run sintetico    # escribe un caso inventado en casos-sinteticos/, para abrirlo
+npm run sintetico    # escribe casos inventados en casos-sinteticos/, para abrirlos
 ```
 
 ## Cómo se ve: el caso de noviembre
@@ -85,8 +85,9 @@ existe.
 - **El lienzo lo crea el `Visor`, no JSX.** Cada montaje trae un `<canvas>` nuevo: un lienzo
   cuyo contexto se perdió devuelve ese mismo contexto perdido a `getContext`.
 - **`Visor.dispose` lo suelta todo**: bucle, `DropInViewer` y sus workers de ordenación,
-  geometría, destino del picking, controles, `resize` y el contexto (`forceContextLoss`).
-  Cerrar el modal del contenedor termina el worker de regeneración si sigue calculando.
+  geometría, destino del picking, controles, vigía del tamaño y el contexto (`forceContextLoss`).
+  Cerrar el modal del contenedor termina el worker de regeneración si sigue calculando, y cerrar
+  el caso termina el de los cortes del CBCT.
 - **`StrictMode` se queda puesto** porque su doble montaje es la prueba. En desarrollo,
   `__uosDiagnostico()` en la consola cuenta contextos WebGL y workers vivos. Medido con un
   caso real: al arrancar, 2 contextos creados, 1 perdido, **1 vivo**; un segundo `Visor`
@@ -144,6 +145,58 @@ sale nombrado en los reparos. El panel **Contenedor → Formato** enseña la ver
 extensiones y cada nombre traducido. El nombre del modelo de `derived/` no se traduce: es lo que
 el emisor dice de su modelo, no un nombre del formato.
 
+## Cortes del CBCT de la pieza elegida
+
+Al pulsar un diente salen, junto a su ficha, los tres cortes del CBCT que pasan por él: axial,
+coronal y sagital, de 50 × 50 mm. **Son para consultar, no para diagnosticar**, y el panel lo dice.
+
+![Los tres cortes de una pieza del caso sintético, junto a su ficha](docs/medios/sintetico-cortes.png)
+
+**De dónde salen los píxeles.** Del propio `.uos`, si lleva la serie. Si el manifiesto la declara
+externa, que es lo normal, de la carpeta DICOM que abre el usuario. La carpeta se lee en el
+navegador y no sale del equipo.
+
+**Sólo se enseña lo que coincide con el manifiesto** (`src/uos/Serie.ts`), corte a corte:
+
+- Cada corte se reconoce por su `sop_instance_uid`, y su `sha256` tiene que ser el declarado.
+- Si el fichero cambió pero sus píxeles no (`pixel_data_sha256`), se enseña y se dice. Es lo que
+  pasa al anonimizar una serie.
+- La huella de los píxeles no cubre la posición ni la escala de grises. Por eso la cabecera se
+  coteja además con el sidecar del volumen, y un corte que ahora dice otra cosa no se enseña.
+- Si ningún corte de la carpeta es del caso, se dice y no se enseña nada. Los cortes de aire no
+  cuentan: son iguales en dos pacientes del mismo aparato.
+
+**Dónde se corta.** El centro de la pieza es la mediana de las gaussianas que llevan su código. Va
+del marco canónico al del CBCT por la inversa de las registraciones declaradas (`Marcos.ts`), y sin
+un camino no hay cortes. **Esa colocación falla del orden de 1–3 mm** y casi nunca la ha comprobado
+una persona: el panel lo dice junto a la imagen, con el residuo que declara la registración.
+
+**Nunca se interpola donde no hay corte.** Hay CBCT que llegan con cortes sueltos. El axial es
+siempre un corte de verdad, el más próximo, y el panel dice a cuántos milímetros está. En el
+coronal y el sagital cada corte ocupa su altura y su grosor, y los huecos salen rayados. Rayado y no
+negro, porque negro es aire medido.
+
+![Una serie con cortes sueltos: los huecos salen rayados](docs/medios/sintetico-cortes-sueltos.png)
+
+**Lo que no hace, a propósito:**
+
+- **No mide.** Ni regla, ni densidades, ni ángulos. Sólo hay una barra de escala.
+- **No da unidades Hounsfield.** Un CBCT no está calibrado en ellas: se enseñan sus grises, con
+  nivel y ancho ajustables.
+- **No enseña ni registra datos del paciente.** El lector DICOM (`src/uos/Dicom.ts`) salta todas las
+  etiquetas menos unas pocas técnicas, así que el nombre no llega ni a la memoria del panel. Tampoco
+  se enseña el nombre de ningún fichero abierto.
+
+**Qué series lee**: cortes sueltos en axial, en gris y de 16 bits, sin comprimir o en JPEG sin
+pérdida (`1.2.840.10008.1.2.4.70` y `.57`), que es como llegan muchos equipos. Lo demás (JPEG 2000,
+JPEG-LS, RLE, varios cortes en un fichero) se nombra y no se enseña. El descompresor
+(`JpegSinPerdida.ts`) es propio porque la biblioteca que se probó, `jpeg-lossless-decoder-js` 2.1.2,
+se equivoca **sin avisar** con imágenes válidas de otros codificadores. El propio da los mismos
+píxeles que `pydicom` en los 879 cortes de dos series reales.
+
+Todo esto va en un Worker, que lee sólo los cortes a ±25 mm de la pieza: uno o dos segundos en un
+caso real.
+
 ## Estado frente al §11 del spec
 
 Lo implementado es el **§11.1 (pipeline de carga)** y los pasos **1 y 3 del §11.2**. Lo
@@ -160,11 +213,11 @@ demás está por hacer y aquí queda escrito cuál es cuál, para que nadie lo d
 | Colocar una capa en el canónico con las registraciones declaradas | **sí**, el campo CBCT (`Marcos.ts`) |
 | Vistas guardadas (§7): aplicar una a la cámara | **sí** |
 | Assets-directorio (serie DICOM): un corte suelto por rango | **sí** |
-| Sidecar del volumen (§5.2), sin parser DICOM en el cliente | **se lee** |
+| Sidecar del volumen (§5.2) | **sí**: con él se coteja la cabecera de cada corte |
 | **1. Mesh pass** — geometría opaca, material clínico neutro | **no**, y a propósito (ver abajo) |
 | **2. Volume pass** — raycast contra `Texture3D`, presets CBCT, depth-aware | no |
 | **3. GS pass** — splats por capa, encendibles | **sí** · densidad aditiva + apariencia rasterizada (ver abajo) |
-| **4. Overlays** — MPR, clip planes, mediciones, anotaciones | no |
+| **4. Overlays** — MPR, clip planes, mediciones, anotaciones | **en parte**: los tres cortes de la pieza elegida, sin moverlos ni medir |
 | Picking semántico → código FDI, con resaltado de la pieza | **sí**, por gaussiana (`region_id`) |
 | MPR sincronizado · timeline dual · deep-links | no |
 | `SignalLoader` · `DerivedLoader` | no |
@@ -419,7 +472,9 @@ El resto usa un **caso sintético** que se genera en memoria (`tests/sintetico/`
 hecha con fórmulas, sin datos de nadie, con todas las capas que el visor sabe leer. El mismo
 caso se escribe con los nombres de la 0.4, de la 0.3 y de antes del formato, y lo que se lee de
 cada uno tiene que coincidir. `npm run sintetico -- carpeta` lo guarda en disco para abrirlo en
-el visor.
+el visor: `sintetico.uos` con su CBCT aparte, en una carpeta DICOM, y otro con el CBCT dentro y con
+cortes sueltos. El generador escribe también esa serie DICOM (`tests/sintetico/dicom.ts`), con un
+nombre de paciente inventado que los tests buscan en todo lo que sale del lector.
 
 ## Y qué NO es
 
