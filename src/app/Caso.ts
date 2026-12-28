@@ -15,6 +15,7 @@ import { leeInferencias, type InferenciaClinica } from '../uos/Inferencia';
 import type { Manifiesto } from '../uos/Manifest';
 import { BlobReader } from '../uos/Reader';
 import { UosLoader, type Reparo } from '../uos/UosLoader';
+import { colocaEnCanonico, type Colocacion } from './Marcos';
 import { leeSegmentaciones, type Margen, type FronteraPieza, type Segmentacion } from './Segmentacion';
 import type { InfoApariencia, InfoEscaner, InfoHueso, InfoRaices, Visor } from './Visor';
 
@@ -48,7 +49,21 @@ export interface Formato {
   readonly traducciones: readonly (readonly [string, string])[];
 }
 
+/** El CBCT que declara el contenedor, y cómo se llega a él desde la escena. */
+export interface VolumenCaso {
+  readonly id: string;
+  readonly marco: string;
+  /** Cuántos cortes declara, uno a uno. */
+  readonly cortes: number;
+  /** No viaja dentro: sólo se puede ver si alguien abre su carpeta. */
+  readonly externo: boolean;
+  /** `null` si ninguna registración declarada une su marco con el canónico. */
+  readonly colocacion: Colocacion | null;
+}
+
 export interface Caso {
+  /** El propio fichero: el lector de cortes lo vuelve a abrir en su Worker. */
+  readonly fichero: File;
   readonly uos: UosLoader;
   readonly manifiesto: Manifiesto;
   readonly formato: Formato;
@@ -86,6 +101,7 @@ export interface Caso {
   readonly sinAislar: readonly number[];
   /** El `derived_seg` que da la selección y el odontograma, o `null`. */
   readonly etiquetas: string | null;
+  readonly volumen: VolumenCaso | null;
   /** Lo que declara cada segmentación de `derived/`. Ver `Segmentacion.ts`. */
   readonly segmentaciones: readonly Segmentacion[];
   /** De qué segmentación sale el criterio de frontera por pieza, si alguna lo declara. */
@@ -126,6 +142,7 @@ export async function abreCaso(fichero: File, visor: Visor): Promise<Caso> {
   }
   const { inferencias, fallos } = await leeInferencias(uos);
   avisos.push(...fallos);
+  const volumen = volumenDe(uos, avisos);
 
   // `reparos` del loader es de sólo lectura a propósito —es lo que el contenedor
   // incumple—, así que lo que falle AL PINTAR se acumula aparte y se muestra junto.
@@ -180,6 +197,7 @@ export async function abreCaso(fichero: File, visor: Visor): Promise<Caso> {
   const capaFdi = visor.splats.capas.find((c) => c.conFdi && c.conPieza > 0) ?? null;
 
   return {
+    fichero,
     uos,
     manifiesto: uos.manifiesto,
     // ⚠️ Al final: las traducciones se apuntan según se leen los sidecars.
@@ -217,8 +235,22 @@ export async function abreCaso(fichero: File, visor: Visor): Promise<Caso> {
     encia,
     sinAislar: [...visor.apariencia.sinAislar].sort((a, b) => a - b),
     etiquetas,
+    volumen,
     segmentaciones,
     frontera: conFrontera?.frontera ? { id: conFrontera.id, piezas: conFrontera.frontera } : null,
     margen: conMargen?.margen ? { id: conMargen.id, margen: conMargen.margen } : null,
   };
+}
+
+function volumenDe(uos: UosLoader, avisos: string[]): VolumenCaso | null {
+  const v = uos.de('volume')[0];
+  if (!v) return null;
+  let colocacion: Colocacion | null = null;
+  try {
+    colocacion = colocaEnCanonico(uos.manifiesto, v.frame);
+  } catch (e) {
+    avisos.push(`${v.id}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  return { id: v.id, marco: v.frame, cortes: v.parts?.length ?? 0, externo: v.external === true,
+    colocacion };
 }

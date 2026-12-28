@@ -79,8 +79,7 @@ type EscenaPorDentro = { controles: OrbitControls; camera: PerspectiveCamera };
 describe('la órbita gira alrededor del up de la vista', () => {
   beforeAll(() => {
     vi.stubGlobal('devicePixelRatio', 1);
-    vi.stubGlobal('addEventListener', () => {});
-    vi.stubGlobal('removeEventListener', () => {});
+    vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} });
   });
   afterAll(() => vi.unstubAllGlobals());
 

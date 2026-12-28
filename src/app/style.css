@@ -99,7 +99,12 @@ html, body {
   background: var(--fondo); color: var(--texto);
   font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
-#lienzo { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#montaje { position: fixed; inset: 0; }
+#lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Con los cortes a la vista el modelo se queda con el hueco entre la barra y ellos: centrado en
+   toda la pantalla, quedaría medio tapado. */
+#raiz:has(.vistas-corte) #montaje { top: 3.9rem;
+  bottom: calc(var(--alto-carta, 0px) + var(--alto-cortes, 0px) + .8rem); }
 
 /*
  * ⚠️ **`display` en una regla GANA al atributo `hidden`, y eso rompio el visor entero.**
@@ -225,9 +230,12 @@ code { color: var(--acento); }
   padding: .5rem .9rem .6rem;
   background: color-mix(in srgb, var(--panel) 92%, transparent);
   border-top: 1px solid var(--linea); backdrop-filter: blur(8px); font-size: 14px; }
-#odontograma .fila { display: flex; align-items: center; gap: .9rem; }
+#odontograma .fila { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; }
 #odontograma .fila > .arcada { flex: 1 1 0; min-width: 0; margin: 0; }
-#odontograma .leyenda { flex: none; max-width: 14rem; }
+/* La leyenda va DEBAJO y en línea. Al lado, en una columna estrecha, hacía la carta de 330 px de
+   alto, y con los cortes del CBCT abiertos no quedaba sitio para el modelo. */
+#odontograma .leyenda { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 0 1.6rem; }
+#odontograma .leyenda p { margin: 0; }
 
 /* --- ficha de la pieza seleccionada -------------------------------------- */
 /*
@@ -269,6 +277,57 @@ code { color: var(--acento); }
   text-transform: uppercase; color: var(--tenue); }
 .pieza-fdi b { font-size: 1.15rem; color: var(--acento); letter-spacing: 0; }
 .hueco { color: var(--tenue); font-size: .78rem; margin: .2rem 0; }
+
+/* --- cortes del CBCT ----------------------------------------------------- */
+/* Entre la ficha y «Qué se ve», apoyados en la carta: son lo que se mira a la vez que la ficha. */
+#cortes { position: fixed; z-index: 15; left: 24.5rem; right: 21.5rem;
+  bottom: calc(var(--alto-carta, 7rem) + .8rem); margin: 0 auto;
+  max-width: calc(3 * 36vh + 3rem); padding: .55rem .8rem; font-size: .87rem;
+  background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(8px);
+  border: 1px solid var(--linea-viva); border-radius: 4px; box-shadow: var(--sombra); }
+/* Con la ventana estrecha no caben los tres paneles: los cortes van delante de «Qué se ve». */
+@media (max-width: 1200px) { #cortes { right: .9rem; z-index: 16; } }
+#cortes > header { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .9rem; }
+#cortes h3 { margin: 0; font-size: .78rem; font-weight: 400; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--acento); }
+#cortes p { margin: .35rem 0 0; }
+#cortes progress { display: block; width: 100%; height: .3rem; margin-top: .3rem;
+  accent-color: var(--acento); }
+.vistas-corte { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem;
+  margin-top: .4rem; }
+.vista { margin: 0; }
+.vista figcaption { font-size: .92em; line-height: 1.35; margin-top: .2rem; color: var(--tenue); }
+.vista figcaption b { font-weight: 400; color: var(--texto); }
+.corte { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 2px;
+  background: var(--panel-alto); }
+/* La trama asoma donde no hay imagen. Ahí negro sería aire medido, y no lo es. */
+.corte canvas { display: block; width: 100%; height: 100%;
+  background: repeating-linear-gradient(135deg, #2c3a44 0 4px, #46586a 4px 8px); }
+.corte .lado, .corte .escala { position: absolute; font-size: .72rem; line-height: 1;
+  color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+/* Van en el orden de `Lados`: arriba, a la derecha, abajo y a la izquierda. */
+.lado:nth-of-type(1) { top: .3rem; left: 50%; transform: translateX(-50%); }
+.lado:nth-of-type(2) { right: .3rem; top: 50%; transform: translateY(-50%); }
+.lado:nth-of-type(3) { bottom: .3rem; left: 50%; transform: translateX(-50%); }
+.lado:nth-of-type(4) { left: .3rem; top: 50%; transform: translateY(-50%); }
+.corte .escala { left: .4rem; bottom: .35rem; padding-bottom: .2rem; text-align: center;
+  border: solid #fff; border-width: 0 1px 2px; box-shadow: 0 1px 2px rgb(0 0 0 / .6); }
+/* El centro de la pieza, con un hueco en medio para no taparla. */
+.corte .cruz { position: absolute; left: 50%; top: 50%; width: 2.2rem; height: 2.2rem;
+  transform: translate(-50%, -50%); opacity: .75;
+  background:
+    linear-gradient(var(--aviso) 0 0) 0 50% / .7rem 1px no-repeat,
+    linear-gradient(var(--aviso) 0 0) 100% 50% / .7rem 1px no-repeat,
+    linear-gradient(var(--aviso) 0 0) 50% 0 / 1px .7rem no-repeat,
+    linear-gradient(var(--aviso) 0 0) 50% 100% / 1px .7rem no-repeat; }
+.ventana { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem;
+  margin-left: auto; color: var(--tenue); }
+.ventana label { display: flex; align-items: center; gap: .35rem; }
+.ventana input { width: 6.5rem; height: 1rem; accent-color: var(--acento); }
+.ventana output { min-width: 2.6rem; color: var(--texto); font-variant-numeric: tabular-nums; }
+.carpeta { position: relative; }
+.carpeta input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.carpeta:focus-within { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 /* --- modales ------------------------------------------------------------- */
 /*
@@ -423,10 +482,10 @@ dd { margin: 0; }
  * export. El boton refleja los tres estados posibles —verificando, guardado, hash malo—
  * porque un fallo de integridad silencioso es peor que no ofrecer la descarga.
  */
-button.guardar { font: inherit; font-size: .8em; padding: .1rem .4rem;
+.guardar { font: inherit; font-size: .8em; padding: .1rem .4rem;
   background: transparent; color: var(--tenue); border: 1px solid var(--linea);
   border-radius: 3px; cursor: pointer; white-space: nowrap; }
-button.guardar:hover:not(:disabled) { color: var(--acento); border-color: var(--acento); }
+.guardar:hover:not(:disabled) { color: var(--acento); border-color: var(--acento); }
 button.guardar:disabled { cursor: progress; }
 button.guardar.malo { color: var(--grave); border-color: var(--grave); }
 
