@@ -58,15 +58,20 @@ async function desinfla(b: Uint8Array): Promise<{ datos: Uint8Array; metodo: num
  * Sin ZIP64 y sin `data descriptor`: los tamaños se conocen antes de escribir, así que van
  * en la cabecera local, que es lo que espera cualquier lector. Un `.3mf` de una arcada son
  * unos pocos megas — muy lejos del límite de 4 GB donde ZIP64 haría falta.
+ *
+ * `comprime: false` guarda las entradas tal cual (STORE), que es lo único que admite un
+ * `.uos`. El visor no escribe contenedores: lo usan los tests para fabricar los suyos.
  */
-export async function escribeZip(entradas: readonly EntradaZip[]): Promise<Uint8Array> {
+export async function escribeZip(
+  entradas: readonly EntradaZip[], { comprime = true }: { comprime?: boolean } = {},
+): Promise<Uint8Array> {
   const trozos: Uint8Array[] = [];
   const central: Uint8Array[] = [];
   let offset = 0;
 
   for (const e of entradas) {
     const nombre = new TextEncoder().encode(e.nombre);
-    const { datos, metodo } = await desinfla(e.datos);
+    const { datos, metodo } = comprime ? await desinfla(e.datos) : { datos: e.datos, metodo: 0 };
     const crc = crc32(e.datos);
 
     const local = new Uint8Array(30 + nombre.length);

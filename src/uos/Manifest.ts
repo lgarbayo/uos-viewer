@@ -85,6 +85,20 @@ export interface Visita {
   readonly label: string;
 }
 
+/**
+ * Una extensión declarada: lo que el contenedor lleva de más respecto al núcleo del formato.
+ *
+ * ⚠️ `description` es lo que permite decir QUÉ se queda sin leer cuando no se conoce, en vez
+ * de ignorarla en silencio.
+ */
+export interface Extension {
+  readonly name: string;
+  readonly version?: string;
+  readonly uri?: string | null;
+  readonly schema_id?: string | null;
+  readonly description?: string;
+}
+
 export interface Manifiesto {
   readonly uos_version: string;
   readonly case_id: string;
@@ -98,6 +112,11 @@ export interface Manifiesto {
   readonly assets: readonly Asset[];
   readonly registrations: readonly Registro[];
   readonly fhir_map: Readonly<Record<string, { readonly resource_type: string }>>;
+  readonly extensions?: Readonly<Record<string, Extension>>;
+  /** «Esto está aquí; ignóralo si no lo conoces», y entonces hay que decirlo. */
+  readonly extensions_used?: readonly string[];
+  /** «No abras esto sin entenderlo.» */
+  readonly extensions_required?: readonly string[];
   readonly provenance: {
     readonly prev_manifest_sha256?: string | null;
     readonly chain?: string | null;
