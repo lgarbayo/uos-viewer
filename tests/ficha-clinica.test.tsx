@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import type { Caso } from '../src/app/Caso';
 import { Ficha } from '../src/app/ui/Ficha';
 import { FichaClinica } from '../src/app/ui/FichaClinica';
 import { ProveedorIdioma, type Idioma } from '../src/app/ui/idioma';
@@ -105,8 +106,9 @@ describe('lo que propuso un modelo, en la ficha de la pieza', () => {
   });
   const pinta = (inferencias: InferenciaClinica[], piezas = new Map([['26', pieza({ n_roots: 3 })]])) =>
     renderToStaticMarkup(createElement(ProveedorIdioma, { value: 'es' }, createElement(Ficha, {
-      hayEtiquetas: true, seleccion: { tipo: 'pieza', fdi: 26 }, piezas, inferencias,
-      segmentador: 'x', capa: 3, frontera: null, margen: null, alCerrar: () => {},
+      seleccion: { tipo: 'pieza', fdi: 26 }, alCerrar: () => {},
+      caso: { hayEtiquetas: true, piezas, inferencias, segmentadas: [26], segmentador: 'x', etiquetas: null,
+        segmentaciones: [], frontera: null, margen: null } as unknown as Caso,
     })));
 
   it('va en su propio bloque, con su Capa, su modelo y su fuente, después de lo transcrito', () => {

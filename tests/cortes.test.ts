@@ -9,7 +9,7 @@
 import { Matrix4, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { colocaEnCanonico, desdeCanonico } from '../src/app/Marcos';
+import { alReves, coloca } from '../src/app/Marcos';
 import { aPixeles } from '../src/app/PintaCorte';
 import { Splats } from '../src/app/Splats';
 import { leeCorteDicom, pixelesDe } from '../src/uos/Dicom';
@@ -20,7 +20,7 @@ import { BlobReader, type Reader } from '../src/uos/Reader';
 import { MEDIO_LADO, SerieCbct, type DescriptorVolumen, type Imagen } from '../src/uos/Serie';
 import { UosLoader } from '../src/uos/UosLoader';
 import { Arcada, type Vec3 } from './sintetico/arcada';
-import { casoSintetico, centroDe, MARCO_CBCT } from './sintetico/caso';
+import { casoSintetico, centroDe, MARCO_CBCT, MARCO_ESCANER } from './sintetico/caso';
 import { aBytes, sha256, type ParteSintetica } from './sintetico/contenedor';
 import {
   alturasSeguidas, descriptorDe, encapsula, escribeDicom, reescribe, serieSintetica, type OpcionesSerie,
@@ -215,7 +215,7 @@ describe('de la pieza de la escena al CBCT', () => {
     expect(splats.centroDe(38)).toBeNull();
 
     const volumen = uos.de('volume')[0]!;
-    const enCbct = desdeCanonico(colocaEnCanonico(uos.manifiesto, volumen.frame)!, centro);
+    const enCbct = alReves(coloca(uos.manifiesto, volumen.frame, MARCO_ESCANER)!, centro);
     expect(enCbct.distanceTo(new Vector3(...centroDe(16).cbct))).toBeLessThan(0.6);
 
     // Y de ahí a los píxeles que viajan en el propio contenedor: en el centro está la dentina.
@@ -230,9 +230,9 @@ describe('de la pieza de la escena al CBCT', () => {
     const giro = new Matrix4().makeRotationZ(Math.PI / 2).setPosition(10, 0, -5);
     const m = { canonical_frame: { id: 'ios' }, registrations: [{ id: 'r', source_frame: 'ct',
       target_frame: 'ios', transform_4x4_row_major: giro.clone().transpose().toArray() }] };
-    const c = colocaEnCanonico(m as never, 'ct')!;
+    const c = coloca(m as never, 'ct', 'ios')!;
     // El giro lleva +x a +y: el (10, 7, −5) del canónico es el (7, 0, 0) del CBCT.
-    desdeCanonico(c, new Vector3(10, 7, -5)).toArray()
+    alReves(c, new Vector3(10, 7, -5)).toArray()
       .forEach((v, i) => expect(v).toBeCloseTo([7, 0, 0][i]!, 9));
   });
 });

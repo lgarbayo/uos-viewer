@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { colocaEnCanonico } from '../src/app/Marcos';
+import { coloca } from '../src/app/Marcos';
 import type { Manifiesto, Registro } from '../src/uos/Manifest';
 
 /** Una traslación pura, por filas, como la escribe el manifiesto. */
@@ -19,11 +19,11 @@ function manifiesto(registros: Partial<Registro>[]): Manifiesto {
 }
 
 const lleva = (m: Manifiesto, marco: string, p: [number, number, number]) => {
-  const c = colocaEnCanonico(m, marco);
+  const c = coloca(m, marco, 'ios');
   return c ? new Vector3(...p).applyMatrix4(c.matriz).toArray() : null;
 };
 
-describe('colocar un marco en el canónico con las registraciones declaradas', () => {
+describe('llevar un marco a otro con las registraciones declaradas', () => {
   it('el canónico se queda donde está', () => {
     expect(lleva(manifiesto([]), 'ios', [1, 2, 3])).toEqual([1, 2, 3]);
   });
@@ -42,7 +42,7 @@ describe('colocar un marco en el canónico con las registraciones declaradas', (
       { source_frame: 'ios', target_frame: 'ct', transform_4x4_row_major: traslada(0, 7, 0) },
     ]);
     expect(lleva(m, 'ct.c', [0, 0, 0])).toEqual([100, -7, 0]);
-    expect(colocaEnCanonico(m, 'ct.c')!.pasos.map((p) => p.invertido)).toEqual([false, true]);
+    expect(coloca(m, 'ct.c', 'ios')!.pasos.map((p) => p.invertido)).toEqual([false, true]);
   });
 
   it('entre dos caminos igual de cortos, el de ids menores: no depende del orden de la lista', () => {
@@ -55,23 +55,23 @@ describe('colocar un marco en el canónico con las registraciones declaradas', (
     ];
     // Se comparan leídos desde el marco: `b, d` va antes que `c, a`.
     for (const lista of [registros, [...registros].reverse()]) {
-      expect(colocaEnCanonico(manifiesto(lista), 'ct')!.pasos.map((p) => p.registro.id)).toEqual(['b', 'd']);
+      expect(coloca(manifiesto(lista), 'ct', 'ios')!.pasos.map((p) => p.registro.id)).toEqual(['b', 'd']);
       expect(lleva(manifiesto(lista), 'ct', [0, 0, 0])).toEqual([1, 0, 0]);
     }
   });
 
   it('un marco sin camino al canónico NO se coloca: no se inventa un alineamiento', () => {
     const m = manifiesto([{ source_frame: 'a', target_frame: 'b' }]);
-    expect(colocaEnCanonico(m, 'a')).toBeNull();
+    expect(coloca(m, 'a', 'ios')).toBeNull();
   });
 
   it('declara si la cadena es provisional o está sin verificar', () => {
-    const sinFirmar = colocaEnCanonico(manifiesto([
-      { source_frame: 'ct', target_frame: 'ios', method: 'auto_dl' }]), 'ct')!;
+    const sinFirmar = coloca(manifiesto([
+      { source_frame: 'ct', target_frame: 'ios', method: 'auto_dl' }]), 'ct', 'ios')!;
     expect(sinFirmar.provisional).toBe(true);
     expect(sinFirmar.sinVerificar).toBe(true);
-    const firmada = colocaEnCanonico(manifiesto([
-      { source_frame: 'ct', target_frame: 'ios', verified_by: 'dr' }]), 'ct')!;
+    const firmada = coloca(manifiesto([
+      { source_frame: 'ct', target_frame: 'ios', verified_by: 'dr' }]), 'ct', 'ios')!;
     expect(firmada.provisional).toBe(false);
     expect(firmada.sinVerificar).toBe(false);
   });
@@ -79,6 +79,6 @@ describe('colocar un marco en el canónico con las registraciones declaradas', (
   it('una matriz que no es 4×4 falla en vez de colocar mal', () => {
     const m = manifiesto([{ source_frame: 'ct', target_frame: 'ios',
       transform_4x4_row_major: [1, 0, 0] }]);
-    expect(() => colocaEnCanonico(m, 'ct')).toThrow(/4×4/);
+    expect(() => coloca(m, 'ct', 'ios')).toThrow(/4×4/);
   });
 });

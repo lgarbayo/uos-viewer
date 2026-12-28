@@ -84,7 +84,7 @@ const es = {
   densidad: (medida: boolean, id: ReactNode) => <>densidad {medida ? 'medida' : 'no medida'}{' '}
     {id}, en gris de visualización: es tejido duro, no una segmentación del hueso</>,
   dibujadas: (n: string, total: string) => ` · ${n} de ${total} gaussianas`,
-  enCanonico: 'ya viaja en el marco canónico',
+  enSuSitio: 'ya viaja en el marco de la escena',
   colocadoCon: 'colocado con',
   invertida: ' (invertida)',
   provisional: 'provisional: apagado por defecto',
@@ -156,7 +156,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     densidad: (medida, id) => <>{medida ? 'measured' : 'not measured'} density from {id}, in display
       gray: it is hard tissue, not a bone segmentation</>,
     dibujadas: (n, total) => ` · ${n} of ${total} Gaussians`,
-    enCanonico: 'already travels in the canonical frame',
+    enSuSitio: 'already travels in the frame of the scene',
     colocadoCon: 'placed with',
     invertida: ' (inverted)',
     provisional: 'provisional: off by default',
@@ -198,7 +198,7 @@ export function Procedencia({
   };
   const cortes = hueso?.cortes?.incompleto ? hueso.cortes : null;
   return (
-    <aside id="procedencia" aria-label={t.aria}>
+    <aside className="procedencia" aria-label={t.aria}>
       <h3>{t.titulo}</h3>
       <ul>
         {apariencia && (
@@ -348,7 +348,7 @@ export function Procedencia({
             )}
             <div className="nota">
               {reg.pasos.length === 0
-                ? t.enCanonico
+                ? t.enSuSitio
                 : <>{t.colocadoCon} {reg.pasos.map((p) => (
                     <span key={p.registro.id}>
                       <code>{p.registro.id}</code>{p.invertido ? t.invertida : ''}{' '}

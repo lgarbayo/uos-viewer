@@ -2,6 +2,8 @@ import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { lienzoFalso, ponVentanaFalsa } from './lienzo-falso';
+
 /**
  * Lo que guardan estos tests: que la órbita gire alrededor del `up` MEDIDO de la vista que
  * se aplicó, y no del eje Y del mundo. OrbitControls lee el `up` una sola vez, al
@@ -12,40 +14,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
  * oclusal.
  */
 
-// `Escena` crea un `WebGLRenderer`, y en Node no hay WebGL: se sustituye por uno que no
-// dibuja. La cámara y los controles, que es lo que se prueba, son los de verdad.
-vi.mock('three', async (original) => {
-  const three = await original<typeof import('three')>();
-  class RendererFalso {
-    setPixelRatio(): void {}
-    setSize(): void {}
-    setClearColor(): void {}
-    render(): void {}
-    dispose(): void {}
-    forceContextLoss(): void {}
-  }
-  return { ...three, WebGLRenderer: RendererFalso };
-});
+vi.mock('three', async (original) => ({ ...await original<typeof import('three')>(),
+  WebGLRenderer: (await import('./lienzo-falso')).RendererFalso }));
 
 const { Escena } = await import('../src/app/Escena');
-
-/** Lo mínimo de un `<canvas>` que piden `Escena` y OrbitControls. */
-function lienzoFalso(): HTMLCanvasElement {
-  const el = {
-    clientWidth: 800,
-    clientHeight: 600,
-    style: {} as CSSStyleDeclaration,
-    addEventListener(): void {},
-    removeEventListener(): void {},
-    getRootNode(): unknown {
-      return el;
-    },
-    get ownerDocument(): unknown {
-      return el;
-    },
-  };
-  return el as unknown as HTMLCanvasElement;
-}
 
 /** El `up` medido de la vista frontal del caso de noviembre: 9,1° fuera del eje Y. */
 const UP_NOVIEMBRE = [0.048, 0.987, -0.151] as const;
@@ -77,10 +49,7 @@ function vuelta(controles: OrbitControls, camara: PerspectiveCamera, up: Vector3
 type EscenaPorDentro = { controles: OrbitControls; camera: PerspectiveCamera };
 
 describe('la órbita gira alrededor del up de la vista', () => {
-  beforeAll(() => {
-    vi.stubGlobal('devicePixelRatio', 1);
-    vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} });
-  });
+  beforeAll(ponVentanaFalsa);
   afterAll(() => vi.unstubAllGlobals());
 
   it('la premisa: OrbitControls fija su eje al construirse, y cambiar el up después no lo mueve', () => {

@@ -6,9 +6,7 @@
  * regímenes distintos, y presentarlas juntas sin decirlo las igualaría.
  */
 
-import type { Pieza } from '../../uos/Clinico';
 import { avisoDeFrontera, type MetaSegmentacion } from '../../uos/Derivados';
-import type { InferenciaClinica } from '../../uos/Inferencia';
 import type { Caso } from '../Caso';
 import { margenDePieza, type FronteraPieza } from '../Segmentacion';
 import { FichaClinica, FilasClinicas } from './FichaClinica';
@@ -17,14 +15,15 @@ import { useIdioma, type Idioma } from './idioma';
 export type Seleccion =
   | { readonly tipo: 'ninguna' }
   | { readonly tipo: 'pieza'; readonly fdi: number }
-  /** Un clic que no acertó ninguna pieza: encía, vacío o sin asignar. */
-  | { readonly tipo: 'fallo' };
+  /** Un clic que no acertó ninguna pieza: encía, vacío o sin asignar. En qué lado, si hay dos. */
+  | { readonly tipo: 'fallo'; readonly lado: number };
 
 const es = {
   pincha: 'pincha un diente para aislarlo y ver qué dice de él el informe',
   noHayPieza: 'ahí no hay pieza: encía, o sin asignar',
   verArcada: 'ver la arcada entera',
   sinInforme: 'el informe no dice nada de esta pieza',
+  noSegmentada: 'la segmentación no trae esta pieza',
   // ⚠️ En español la frase es la del lector tal cual (`avisoDeFrontera`, con tests): así no
   // hay dos redacciones que puedan separarse. En inglés se rehace con los mismos números.
   aviso: (_f: FronteraPieza, delLector: string) => delLector,
@@ -45,6 +44,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     noHayPieza: 'no tooth there: gingiva, or unassigned',
     verArcada: 'show the whole arch',
     sinInforme: 'the report says nothing about this tooth',
+    noSegmentada: 'the segmentation does not include this tooth',
     aviso: (f) => `⚠️ the crop of this tooth is NOT reliable: it measures `
       + `${f.mesiodistal_mm.toFixed(1)} mm mesiodistal against ${f.table_mm.toFixed(1)} in the `
       + `table, ${Math.abs(f.excess_mm).toFixed(1)} mm ${f.excess_mm > 0 ? 'wider' : 'narrower'}. `
@@ -61,39 +61,34 @@ const TEXTOS: Record<Idioma, typeof es> = {
 };
 
 interface Props {
-  readonly hayEtiquetas: boolean;
+  readonly caso: Caso;
   readonly seleccion: Seleccion;
-  readonly piezas: ReadonlyMap<string, Pieza>;
-  /** Lo que propuso un modelo. Va en su propio bloque, nunca dentro de lo transcrito. */
-  readonly inferencias: readonly InferenciaClinica[];
-  readonly segmentador: string;
-  /** La Capa que DECLARA el sidecar de la segmentación que numera, o `null` si no la declara. */
-  readonly capa: number | null;
-  readonly frontera: Caso['frontera'];
-  readonly margen: Caso['margen'];
   readonly alCerrar: () => void;
 }
 
-export function Ficha({
-  hayEtiquetas, seleccion, piezas, inferencias, segmentador, capa, frontera, margen, alCerrar,
-}: Props) {
+export function Ficha({ caso, seleccion, alCerrar }: Props) {
   const idioma = useIdioma();
   const t = TEXTOS[idioma];
-  // `#ficha:not(:empty)` es lo que le pone la caja: sin etiquetas no hay nada que decir.
-  if (!hayEtiquetas) return <div id="ficha" />;
+  const { frontera, margen } = caso;
+  // Sin etiquetas no hay nada que decir.
+  if (!caso.hayEtiquetas) return null;
   if (seleccion.tipo === 'ninguna') {
-    return <div id="ficha"><p className="nota">{t.pincha}</p></div>;
+    return <div className="tarjeta"><p className="nota">{t.pincha}</p></div>;
   }
   if (seleccion.tipo === 'fallo') {
     // Ni encía ni vacío se distinguen del «no ha acertado»: los tres significan «aquí no
     // hay pieza», y decirlo es lo que permite comprobar si la segmentación cubre lo que
     // debería. Callar sería indistinguible de que el picking esté roto.
-    return <div id="ficha"><p className="nota">{t.noHayPieza}</p></div>;
+    return <div className="tarjeta"><p className="nota">{t.noHayPieza}</p></div>;
   }
   const { fdi } = seleccion;
   // ⚠️ **Una pieza sin ficha clínica tiene que decirlo igual**, o no se distingue de «el
   // clic no ha acertado nada». El código FDI va siempre, venga o no con texto.
-  const p = piezas.get(String(fdi));
+  const p = caso.piezas.get(String(fdi));
+  // Con dos visitas se elige la misma pieza en las dos, y una puede no traerla.
+  const segmentada = caso.segmentadas.includes(fdi);
+  // La Capa que DECLARA el sidecar de la segmentación que numera, o ninguna si no la declara.
+  const capa = caso.segmentaciones.find((s) => s.id === caso.etiquetas)?.capa ?? null;
   // ⚠️ **Lo que dice la segmentación de ESTA pieza, al lado de lo que dice el informe.** Sin
   // el aviso de frontera, el visor enciende una corona que arrastra medio diente vecino y
   // lo que se lee al lado —color, hallazgos— es correcto: quien mira concluye que la
@@ -104,29 +99,34 @@ export function Ficha({
   const datosFrontera = frontera?.piezas.get(fdi);
   const lineaMargen = margen ? margenDePieza(margen.margen, fdi, idioma) : null;
   return (
-    <div id="ficha">
-      <button id="quita-pieza" className="cerrar" title={t.verArcada}
-        onClick={alCerrar}>✕</button>
-      <p className="pieza-fdi">FDI <b>{fdi}</b></p>
-      {p
-        // La presentación de `fichaDe` del lector, traducida: mismas clases, mismo envoltorio.
-        ? <div><FichaClinica fdi={fdi} pieza={p} segmentada /></div>
-        : <p className="nota">{t.sinInforme}</p>}
-      {inferencias.map((inf) => inf.piezas.has(String(fdi)) && (
-        <div key={inf.id} className="inferida">
-          <p className="nota"><span className="l3">{t.capa(inf.capa)}</span> {t.propuesto}</p>
-          <FilasClinicas pieza={inf.piezas.get(String(fdi))} />
-          <p className="nota">{t.modelo} {inf.modelo ?? <span className="sinver">{t.noDeclarado}</span>}
-            {' · '}{inf.sinResolver ? <span className="sinver">{t.sinResolver}</span>
-              : <>{t.saleDe} <code>{inf.fuentes.join(', ')}</code></>}</p>
-        </div>
-      ))}
-      {aviso && datosFrontera && <p className="aviso-frontera">{t.aviso(datosFrontera, aviso)}{' '}
-        · <code>{frontera!.id}</code></p>}
-      {lineaMargen && <p className="nota">{lineaMargen} · <code>{margen!.id}</code></p>}
-      <p className="nota">{t.segmentadaPor} {segmentador || '—'} ·{' '}
-        {capa !== null ? <span className="l3">{t.capa(capa)}</span>
-          : <span className="sinver">{t.capaNoDeclarada}</span>}</p>
+    <div className="tarjeta con-pieza">
+      <button className="cerrar" title={t.verArcada} onClick={alCerrar}>✕</button>
+      <div>
+        <p className="pieza-fdi">FDI <b>{fdi}</b></p>
+        {p
+          // La presentación de `fichaDe` del lector, traducida: mismas clases, mismo envoltorio.
+          ? <div><FichaClinica fdi={fdi} pieza={p} segmentada /></div>
+          : <p className="nota">{t.sinInforme}</p>}
+      </div>
+      {/* Lo que dice un modelo, en su propio bloque: nunca dentro de lo transcrito. */}
+      <div>
+        {caso.inferencias.map((inf) => inf.piezas.has(String(fdi)) && (
+          <div key={inf.id} className="inferida">
+            <p className="nota"><span className="l3">{t.capa(inf.capa)}</span> {t.propuesto}</p>
+            <FilasClinicas pieza={inf.piezas.get(String(fdi))} />
+            <p className="nota">{t.modelo} {inf.modelo ?? <span className="sinver">{t.noDeclarado}</span>}
+              {' · '}{inf.sinResolver ? <span className="sinver">{t.sinResolver}</span>
+                : <>{t.saleDe} <code>{inf.fuentes.join(', ')}</code></>}</p>
+          </div>
+        ))}
+        {aviso && datosFrontera && <p className="aviso-frontera">{t.aviso(datosFrontera, aviso)}{' '}
+          · <code>{frontera!.id}</code></p>}
+        {lineaMargen && <p className="nota">{lineaMargen} · <code>{margen!.id}</code></p>}
+        {segmentada ? <p className="nota">{t.segmentadaPor} {caso.segmentador || '—'} ·{' '}
+          {capa !== null ? <span className="l3">{t.capa(capa)}</span>
+            : <span className="sinver">{t.capaNoDeclarada}</span>}</p>
+          : <p className="nota sinver">{t.noSegmentada}</p>}
+      </div>
     </div>
   );
 }

@@ -43,6 +43,13 @@ export function numero(i: Idioma, v: number, decimales?: number): string {
     : { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 }
 
+/** Una fecha ISO escrita en el idioma. Una que no trae día, o que no es ISO, se deja como viene. */
+export function fecha(i: Idioma, iso: string): string {
+  const d = /^\d{4}-\d\d-\d\d/.test(iso) ? new Date(`${iso.slice(0, 10)}T00:00:00Z`) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(i,
+    { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : iso;
+}
+
 /** El idioma que el documento ya tiene puesto: lo decide `index.html` antes de pintar. */
 function idiomaDelDocumento(): Idioma {
   return document.documentElement.lang === 'en' ? 'en' : 'es';

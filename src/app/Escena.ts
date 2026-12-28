@@ -76,6 +76,26 @@ const FONDO_FRAG = /* glsl */ `
   }
 `;
 
+/** La cámara de una vista guardada (§7), en milímetros. */
+export interface Camara {
+  readonly position: readonly number[];
+  readonly target: readonly number[];
+  readonly up: readonly number[];
+  readonly fov?: number;
+}
+
+/** Desde dónde se mira y a qué escala. En el marco de la escena y en milímetros. */
+export interface Pose {
+  readonly ojo: Vector3;
+  readonly mira: Vector3;
+  readonly arriba: Vector3;
+  readonly ortografica: boolean;
+  /** Lo que fija el tamaño en pantalla: el campo de visión y, en ortográfica, medio alto y zoom. */
+  readonly fov: number;
+  readonly medioAlto: number;
+  readonly zoom: number;
+}
+
 export class Escena {
   readonly scene = new Scene();
   readonly renderer: WebGLRenderer;
@@ -107,6 +127,8 @@ export class Escena {
     this.dibuja();
   });
   private readonly fondo: Mesh<PlaneGeometry, ShaderMaterial>;
+  /** Se llama cada vez que cambia desde dónde se mira: al arrastrar, con la inercia, con una vista. */
+  alMover: (() => void) | null = null;
 
   /** La cámara que se está usando. Cambia con `ponOrtografica`. */
   get camera(): PerspectiveCamera | OrthographicCamera {
@@ -187,17 +209,8 @@ export class Escena {
     this.renderer.forceContextLoss();
   }
 
-  /**
-   * Aplica una vista guardada (§7). `position`, `target` y `up` vienen en el marco
-   * canónico y en milímetros, así que se usan tal cual: convertirlos sería la ocasión de
-   * equivocarse de marco.
-   */
-  aplicaVista(v: {
-    position: readonly number[];
-    target: readonly number[];
-    up: readonly number[];
-    fov?: number;
-  }): void {
+  /** Aplica una vista guardada, que llega ya en el marco de la escena (ver `vistasDe` en `Caso`). */
+  aplicaVista(v: Camara): void {
     this.camera.position.set(v.position[0]!, v.position[1]!, v.position[2]!);
     this.camera.up.set(v.up[0]!, v.up[1]!, v.up[2]!);
     this.camera.lookAt(new Vector3(v.target[0]!, v.target[1]!, v.target[2]!));
@@ -205,8 +218,7 @@ export class Escena {
     // existe, pero se guarda para que volver a perspectiva lo recupere.
     if (v.fov) {
       this.perspectiva.fov = v.fov;
-      this.perspectiva.updateProjectionMatrix();
-      this.redimensiona();
+      this.proyecta();
     }
     // El pivote de la orbita pasa a ser lo que la vista mira. Si no, seguir orbitando
     // despues de saltar a una pieza giraria alrededor del centro de la arcada y la pieza
@@ -228,12 +240,46 @@ export class Escena {
     // a la misma distancia para que alternar entre las dos no dé un salto.
     const d = radio / Math.tan((this.perspectiva.fov / 2) * (Math.PI / 180));
     this.medioAlto = radio * 1.15;
+    this.proyecta();
     this.camera.position.copy(centro).add(new Vector3(0, 0, d * 1.2));
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(centro);
     // La escena sobrevive a cerrar un caso: sin rehacerlos, un caso sin vistas abierto
     // después de uno con vistas orbitaría alrededor del eje del anterior.
     this.rehaceControles(centro);
+  }
+
+  get pose(): Pose {
+    return {
+      ojo: this.camera.position.clone(), mira: this.controles.target.clone(),
+      arriba: this.camera.up.clone(), ortografica: this.esOrtografica,
+      fov: this.perspectiva.fov, medioAlto: this.medioAlto, zoom: this.camera.zoom,
+    };
+  }
+
+  /** Pone la cámara entera como diga `p`. Es como una escena sigue a otra: ver `Pareja`. */
+  ponPose(p: Pose): void {
+    const camara = p.ortografica ? this.ortografica : this.perspectiva;
+    // Sólo se rehacen si cambia la cámara o el eje de la órbita: esto se llama en cada fotograma.
+    const rehace = camara !== this.activa || camara.up.distanceToSquared(p.arriba) > 1e-12;
+    // ⚠️ La inercia que quedara de un arrastre aquí se gasta ANTES. Si no, se sumaría a la pose que
+    // llega y esta escena se quedaría a unas décimas de milímetro de la que sigue.
+    this.controles.enableDamping = false;
+    this.controles.update();
+    this.controles.enableDamping = true;
+    this.activa = camara;
+    camara.position.copy(p.ojo);
+    camara.up.copy(p.arriba);
+    camara.lookAt(p.mira);
+    camara.zoom = p.zoom;
+    this.perspectiva.fov = p.fov;
+    this.medioAlto = p.medioAlto;
+    this.proyecta();
+    if (rehace) this.rehaceControles(p.mira);
+    else {
+      this.controles.target.copy(p.mira);
+      this.controles.update();
+    }
   }
 
   /**
@@ -261,6 +307,12 @@ export class Escena {
     const aspecto = w / Math.max(h, 1);
     this.fondo.material.uniforms['aspecto']!.value = aspecto;
     this.perspectiva.aspect = aspecto;
+    this.proyecta();
+  }
+
+  /** Las dos proyecciones, con el aspecto, el `fov` y el medio alto de ahora. */
+  private proyecta(): void {
+    const { aspect: aspecto } = this.perspectiva;
     this.perspectiva.updateProjectionMatrix();
     // El frustum ortográfico se deriva del encuadre: `medioAlto` lo fija `encuadraCaja`,
     // que es lo único que sabe de qué tamaño es lo que hay delante.
@@ -284,6 +336,9 @@ export class Escena {
     this.controles = this.creaControles();
     this.controles.target.copy(pivote);
     this.controles.update();
+    // Los controles no siempre lo anuncian: nacen mirando al origen, y si el pivote está ahí no ven
+    // que haya cambiado nada.
+    this.alMover?.();
   }
 
   /** Los controles se atan a UNA cámara y a su `up`: cambiar cualquiera obliga a rehacerlos. */
@@ -293,6 +348,7 @@ export class Escena {
     c.dampingFactor = 0.08;
     c.zoomToCursor = true;
     c.panSpeed = 0.8;
+    c.addEventListener('change', () => this.alMover?.());
     return c;
   }
 
@@ -309,7 +365,7 @@ export class Escena {
     destino.quaternion.copy(this.activa.quaternion);
     destino.up.copy(this.activa.up);
     this.activa = destino;
-    this.redimensiona();
+    this.proyecta();
     this.rehaceControles(this.controles.target.clone());
   }
 }

@@ -99,11 +99,11 @@ html, body {
   background: var(--fondo); color: var(--texto);
   font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
-#montaje { position: fixed; inset: 0; }
-#lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.montaje { position: fixed; inset: 0; }
+.lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* Con los cortes a la vista el modelo se queda con el hueco entre la barra y ellos: centrado en
    toda la pantalla, quedaría medio tapado. */
-#raiz:has(.vistas-corte) #montaje { top: 3.9rem;
+.columna:has(.vistas-corte) .montaje { top: 3.9rem;
   bottom: calc(var(--alto-carta, 0px) + var(--alto-cortes, 0px) + .8rem); }
 
 /*
@@ -129,6 +129,9 @@ code { color: var(--acento); }
   text-decoration: none; transition: background .12s, color .12s; }
 .boton code { color: inherit; font-family: var(--display); font-style: italic; }
 .boton:hover { background: transparent; color: var(--aviso); }
+/* La segunda accion no compite con la primera: el borde y nada mas. */
+.boton.otro { font-size: 1.15rem; background: transparent; color: var(--aviso); }
+.boton.otro:hover { background: var(--aviso); color: var(--negro); }
 
 /* --- barra superior ------------------------------------------------------ */
 /* Lo permanente: que contenedor esta abierto y con que regimen. Nada mas. */
@@ -166,20 +169,20 @@ code { color: var(--acento); }
  * ordena es el contraste. El titular va en la display del documento y a tamaño de titular
  * de verdad, porque es una INSTRUCCION y es lo primero que alguien lee de este software.
  */
-#portada { position: fixed; inset: 0; z-index: 5; background: var(--portada);
+.portada { position: fixed; inset: 0; z-index: 5; background: var(--portada);
   display: flex; flex-direction: column; justify-content: center; align-items: center;
   gap: 1.8rem; padding: 4rem clamp(1.5rem, 6vw, 5rem); text-align: center; }
-#portada .marca { font-size: 1.15rem; letter-spacing: .3em; text-transform: uppercase;
+.portada .marca { font-size: 1.15rem; letter-spacing: .3em; text-transform: uppercase;
   color: var(--aviso); }
-#portada .titular { font-family: var(--display); font-weight: 400;
+.portada .titular { font-family: var(--display); font-weight: 400;
   font-size: clamp(3.6rem, 11vw, 9.5rem); line-height: .96; letter-spacing: -.02em;
   color: var(--texto); margin: 0; text-wrap: balance; }
-#portada .titular b { color: var(--aviso); font-weight: 400; font-style: italic; }
-#portada p { margin: 0; font-size: clamp(1.35rem, 1.9vw, 1.75rem); line-height: 1.6;
+.portada .titular b { color: var(--aviso); font-weight: 400; font-style: italic; }
+.portada p { margin: 0; font-size: clamp(1.35rem, 1.9vw, 1.75rem); line-height: 1.6;
   max-width: 48ch; color: var(--texto); }
-#portada .nota { font-size: clamp(1.1rem, 1.5vw, 1.4rem); color: var(--tenue);
+.portada .nota { font-size: clamp(1.1rem, 1.5vw, 1.4rem); color: var(--tenue);
   max-width: 54ch; }
-#portada .error { font-size: clamp(1.1rem, 1.6vw, 1.5rem); max-width: 64ch;
+.portada .error { font-size: clamp(1.1rem, 1.6vw, 1.5rem); max-width: 64ch;
   text-align: left; font-family: inherit; line-height: 1.55; }
 
 /* --- las cuatro esquinas ------------------------------------------------- */
@@ -210,8 +213,9 @@ code { color: var(--acento); }
  * el plano, vestibular para ver el borde. Estaban detras de un modal y eso obligaba a
  * abrir y cerrar una ventana entre cada dos miradas.
  */
-#vistas-barra { position: fixed; z-index: 20; top: 4.6rem; left: .9rem;
-  display: flex; gap: .3rem; flex-wrap: wrap; max-width: min(38rem, 55vw); }
+.comun { position: fixed; z-index: 20; top: 4.6rem; left: .9rem; max-width: min(38rem, 55vw);
+  display: grid; justify-items: start; gap: .4rem; }
+#vistas-barra { display: flex; gap: .3rem; flex-wrap: wrap; }
 #vistas-barra button { font: inherit; font-size: .95rem; letter-spacing: .04em;
   padding: .45rem .8rem; cursor: pointer; color: var(--texto);
   background: color-mix(in srgb, var(--panel) 90%, transparent);
@@ -252,24 +256,24 @@ code { color: var(--acento); }
  * de la carta se mide al montarla y llega por `--alto-carta`, asi que el hueco es el que
  * hay y no el que yo creia que habria.
  */
-#ficha { position: fixed; z-index: 15; left: .9rem; width: 23rem;
+.tarjeta { position: fixed; z-index: 15; left: .9rem; width: 23rem;
   bottom: calc(var(--alto-carta, 7rem) + .8rem);
   max-height: calc(100vh - var(--alto-carta, 7rem) - 10.6rem);
   overflow-y: auto; overscroll-behavior: contain; }
 /* Y cuando de verdad hay mas texto debajo, se ve: una barra fina en vez de un corte seco. */
-#ficha::-webkit-scrollbar { width: 6px; }
-#ficha::-webkit-scrollbar-thumb { background: var(--linea-viva); border-radius: 3px; }
-#ficha { scrollbar-width: thin; scrollbar-color: var(--linea-viva) transparent; }
-#ficha:not(:empty) {
+.tarjeta::-webkit-scrollbar { width: 6px; }
+.tarjeta::-webkit-scrollbar-thumb { background: var(--linea-viva); border-radius: 3px; }
+.tarjeta { scrollbar-width: thin; scrollbar-color: var(--linea-viva) transparent; }
+.tarjeta {
   padding: .75rem .9rem; border: 1px solid var(--acento); border-radius: 4px;
   background: color-mix(in srgb, var(--panel) 94%, transparent);
   backdrop-filter: blur(8px); box-shadow: var(--sombra);
 }
-#ficha h4 { margin: 0 0 .4rem; font-size: .95rem; color: var(--acento); }
-#ficha .ficha { display: grid; grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); gap: .1rem .75rem; margin: 0; }
-#ficha dt { color: var(--tenue); }
-#ficha dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-#ficha .cerrar { position: absolute; top: .3rem; right: .4rem; }
+.tarjeta h4 { margin: 0 0 .4rem; font-size: .95rem; color: var(--acento); }
+.tarjeta .ficha { display: grid; grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); gap: .1rem .75rem; margin: 0; }
+.tarjeta dt { color: var(--tenue); }
+.tarjeta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.tarjeta .cerrar { position: absolute; top: .3rem; right: .4rem; }
 .cerrar { background: none; border: 0; color: var(--tenue); cursor: pointer;
   font-size: .9rem; padding: .1rem .3rem; font-family: inherit; }
 .cerrar:hover { color: var(--texto); }
@@ -328,6 +332,57 @@ code { color: var(--acento); }
 .carpeta { position: relative; }
 .carpeta input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 .carpeta:focus-within { outline: 2px solid var(--acento); outline-offset: 2px; }
+
+/* --- dos visitas, lado a lado --------------------------------------------- */
+.visita { display: flex; align-items: center; gap: .3rem .7rem; min-width: 0; }
+.visita select { font: inherit; color: var(--texto); background: var(--panel-alto);
+  border: 1px solid var(--linea-viva); border-radius: 3px; padding: .15rem .3rem; max-width: 22rem; }
+.visita > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Lo primero que se encoge es el id del caso: la fecha es lo que hay que leer. */
+.visita .caso { color: var(--tenue); flex: 1 1 0; }
+.visita button { flex: none; }
+.visita .phi { font-size: .75rem; padding: 0 .4rem; }
+/* Vista sola, debajo de las vistas guardadas: que visita es y como traer otra. */
+.comun .visita { padding: .4rem .7rem; border-radius: 4px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border: 1px solid var(--linea-viva); backdrop-filter: blur(8px); }
+
+/*
+ * ⚠️ **Los dos lienzos miden SIEMPRE lo mismo, y de eso depende que se puedan comparar.** El
+ * tamaño de un diente en pantalla sale del alto del lienzo: con uno mas bajo que el otro, la misma
+ * pieza se veria mas pequeña en una visita que en otra. Por eso las filas son de la rejilla de
+ * fuera (`subgrid`) y no de cada lado: si una cabecera ocupa dos lineas, baja en los dos.
+ */
+#lados.dos { position: fixed; inset: 3.9rem 0 var(--alto-carta, 7rem); display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr)); }
+.dos .comun { position: static; grid-column: 1 / -1; max-width: none; display: flex;
+  align-items: center; gap: .4rem 1.4rem; padding: .5rem .9rem;
+  border-bottom: 1px solid var(--linea); background: var(--panel); }
+.dos #vistas-barra { flex: none; max-width: 40%; }
+.relacion { flex: 1; margin: 0; font-size: .9rem; line-height: 1.4; }
+.relacion .aviso { color: var(--aviso); }
+.dos .columna { grid-row: 2 / -1; display: grid; grid-template: subgrid / minmax(0, 1fr); min-width: 0; }
+.dos .columna + .columna { border-left: 1px solid var(--linea-viva); }
+.dos .cabecera { grid-row: 1; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: .3rem .9rem; padding: .35rem .9rem; font-size: .95rem;
+  background: var(--panel); border-bottom: 1px solid var(--linea); }
+.dos .cabecera nav { display: flex; gap: .3rem; margin-left: auto; }
+.dos .dock { position: static; padding: .25rem .55rem; font-size: .8rem; }
+.dos .dock .cuenta { font-size: .95em; }
+.dos .dock[aria-expanded="true"] { color: var(--acento); border-color: var(--acento); }
+.dos .montaje { grid-area: 2 / 1; position: relative; inset: auto; }
+.dos .portada { grid-area: 2 / 1 / 4; position: relative; padding: 2rem; }
+.dos .portada .error { max-height: 100%; overflow-y: auto; font-size: 1.1rem; }
+.dos .procedencia { grid-area: 2 / 1; justify-self: end; position: relative; inset: auto;
+  margin: .6rem; max-height: calc(100% - 1.2rem); }
+/* La ficha va DEBAJO del modelo, no encima: en media pantalla taparia la mitad de la arcada. Con
+   el alto fijo, cambiar de pieza no cambia el tamaño del modelo. */
+.dos .tarjeta { grid-area: 3 / 1; position: relative; inset: auto; width: auto; max-height: none;
+  border-width: 1px 0 0; border-radius: 0; border-color: var(--linea-viva); box-shadow: none; }
+.dos .tarjeta > .nota { margin: 0; }
+/* Lo que dice el informe a un lado, y lo que dice un modelo al otro. */
+.dos .tarjeta.con-pieza { height: min(17rem, 24vh); display: grid; align-content: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.6rem; }
 
 /* --- modales ------------------------------------------------------------- */
 /*
@@ -411,6 +466,12 @@ dd { margin: 0; }
 .diente[aria-pressed="true"] { border-color: var(--acento); color: var(--acento);
   background: color-mix(in srgb, var(--acento) 12%, transparent); }
 .diente .fdi { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+/* Una mitad por visita, en el orden de los lienzos. Con una sola visita, la casilla entera. */
+.diente .mitades { display: flex; gap: .2rem; width: 100%; }
+.diente .mitad { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center;
+  gap: .2rem; }
+/* Partida, cada mitad dice si SU visita trae la pieza, sin mirar a la otra. */
+.partida .mitad[data-hay="no"] .tono { background: none; border: 1px dashed var(--linea-viva); }
 .diente .tono { width: 100%; height: .3rem; border-radius: 2px; background: var(--linea); }
 .diente .marcas { font-size: .8em; letter-spacing: .04em; min-height: .8em; }
 .diente .marcas .hall { color: var(--aviso); }
@@ -568,25 +629,25 @@ button.guardar.malo { color: var(--grave); border-color: var(--grave); }
  * porque es lo que distingue este render de anatomia de referencia: sin ella, una imagen
  * convincente no dice de quien es.
  */
-#procedencia { position: fixed; z-index: 15; top: 10.3rem; right: .9rem; width: 20rem;
+.procedencia { position: fixed; z-index: 15; top: 10.3rem; right: .9rem; width: 20rem;
   max-height: calc(100vh - var(--alto-carta, 7rem) - 11.5rem); overflow-y: auto;
   padding: .65rem .8rem; font-size: .85rem;
   background: color-mix(in srgb, var(--panel) 90%, transparent);
   border: 1px solid var(--linea-viva); border-radius: 4px; backdrop-filter: blur(8px); }
-#procedencia h3 { margin: 0 0 .45rem; font-size: .78rem; font-weight: 400;
+.procedencia h3 { margin: 0 0 .45rem; font-size: .78rem; font-weight: 400;
   letter-spacing: .1em; text-transform: uppercase; color: var(--tenue); }
-#procedencia li { display: grid; grid-template-columns: .85rem minmax(0, 1fr); gap: .1rem .55rem;
+.procedencia li { display: grid; grid-template-columns: .85rem minmax(0, 1fr); gap: .1rem .55rem;
   align-items: start; padding: .4rem 0; }
-#procedencia li > div { grid-column: 2; }
-#procedencia .capa-conmutable { grid-column: 1 / -1; display: grid;
+.procedencia li > div { grid-column: 2; }
+.procedencia .capa-conmutable { grid-column: 1 / -1; display: grid;
   grid-template-columns: .85rem minmax(0, 1fr); gap: .55rem; align-items: center;
   cursor: pointer; position: relative; }
-#procedencia .capa-conmutable input { position: absolute; opacity: 0; width: .85rem;
+.procedencia .capa-conmutable input { position: absolute; opacity: 0; width: .85rem;
   height: .85rem; margin: 0; cursor: pointer; }
-#procedencia .capa-conmutable input:focus-visible + .muestra-capa {
+.procedencia .capa-conmutable input:focus-visible + .muestra-capa {
   outline: 2px solid var(--acento); outline-offset: 2px; }
-#procedencia .capa-conmutable input:not(:checked) + .muestra-capa { opacity: .2; }
-#procedencia > .nota { margin: .45rem 0 0; }
+.procedencia .capa-conmutable input:not(:checked) + .muestra-capa { opacity: .2; }
+.procedencia > .nota { margin: .45rem 0 0; }
 .muestra-capa { width: .85rem; height: .85rem; border-radius: 2px; margin-top: .2rem;
   border: 1px solid var(--borde-muestra); }
 .capa-conmutable .muestra-capa { margin-top: 0; }
