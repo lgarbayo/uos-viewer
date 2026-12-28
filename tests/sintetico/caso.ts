@@ -123,6 +123,7 @@ export function registro(
   id: string, source_frame: string, target_frame: string, m: Matrix4,
 ): Registro {
   return { id, source_frame, target_frame, method: 'icp_surface', rms_error_mm: 0.4,
+    operator: 'auto:caso-sintetico',
     // three guarda por columnas y el manifiesto por filas.
     transform_4x4_row_major: new Matrix4().copy(m).transpose().toArray() };
 }

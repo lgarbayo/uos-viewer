@@ -87,7 +87,7 @@ const es = {
   enSuSitio: 'ya viaja en el marco de la escena',
   colocadoCon: 'colocado con',
   invertida: ' (invertida)',
-  provisional: 'provisional: apagado por defecto',
+  provisional: 'provisional: la calculó un programa y nadie la ha comprobado',
   sinVerificar: 'sin verificar por una persona',
   verificada: 'verificada',
   cortesIncompletos: (c: Cortes, i: Idioma) => <>el CBCT llega con cortes sueltos: {c.n} en{' '}
@@ -159,7 +159,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     enSuSitio: 'already travels in the frame of the scene',
     colocadoCon: 'placed with',
     invertida: ' (inverted)',
-    provisional: 'provisional: off by default',
+    provisional: 'provisional: a program computed it and nobody has checked it',
     sinVerificar: 'not verified by a person',
     verificada: 'verified',
     cortesIncompletos: (c, i) => <>the CBCT arrives with missing slices: {c.n} over{' '}
@@ -343,7 +343,7 @@ export function Procedencia({
               // no se dice, las franjas parecen un fallo del visor o, peor, anatomía.
               <div className="nota sinver">
                 {t.cortesIncompletos(cortes, idioma)}
-                {!reg.provisional && <> · <span className="prov">{t.apagadoPorCortes}</span></>}
+                {' · '}<span className="prov">{t.apagadoPorCortes}</span>
               </div>
             )}
             <div className="nota">

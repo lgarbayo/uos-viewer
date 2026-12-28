@@ -82,6 +82,8 @@ export interface Registro {
   readonly transform_4x4_row_major: readonly number[];
   readonly method: string;
   readonly rms_error_mm?: number | null;
+  /** Quién o qué la calculó. Un programa firma con `auto:` delante. */
+  readonly operator?: string | null;
   readonly verified_by?: string | null;
 }
 
@@ -139,7 +141,10 @@ export interface Manifiesto {
  * ⚠️ Una registración automática sin `verified_by` humano es **provisional**, y el visor
  * tiene que indicarlo (§6). Un alineamiento que nadie ha mirado no es lo mismo que uno
  * firmado, y presentarlos igual es exactamente el fallo callado que el spec evita.
+ *
+ * Cuenta QUIÉN la calculó y no con qué método: el nombre de un algoritmo sólo cubre ese
+ * algoritmo. `auto_dl` se queda por los contenedores que no declaran `operator`.
  */
 export function esProvisional(r: Registro): boolean {
-  return r.method === 'auto_dl' && !r.verified_by;
+  return !r.verified_by && (r.operator?.startsWith('auto:') === true || r.method === 'auto_dl');
 }

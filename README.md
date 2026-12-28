@@ -169,8 +169,9 @@ navegador y no sale del equipo.
 
 **Dónde se corta.** El centro de la pieza es la mediana de las gaussianas que llevan su código. Va
 del marco en el que se dibuja al del CBCT por la inversa de las registraciones declaradas
-(`Marcos.ts`), y sin un camino no hay cortes. **Esa colocación falla del orden de 1–3 mm** y casi nunca la ha comprobado
-una persona: el panel lo dice junto a la imagen, con el residuo que declara la registración.
+(`Marcos.ts`), y sin un camino no hay cortes. **Esa colocación falla del orden de milímetros** y casi
+nunca la ha comprobado una persona: el panel lo dice junto a la imagen, con el residuo que declara
+la registración.
 
 **Nunca se interpola donde no hay corte.** Hay CBCT que llegan con cortes sueltos. El axial es
 siempre un corte de verdad, el más próximo, y el panel dice a cuántos milímetros está. En el
@@ -448,8 +449,8 @@ gaussiano del CBCT. No hay mallas sólidas.
   umbral del emisor, **no una segmentación de hueso**, y el panel lo dice. Se coloca con
   las registraciones que **declara** el manifiesto, compuestas hasta el marco de la escena. Si
   no hay camino, la capa no se dibuja, porque colocarla a ojo sería inventar un
-  alineamiento. Sale encendido salvo que la cadena sea *provisional* (§6). Si está *sin
-  verificar*, se enciende igualmente y se dice al lado.
+  alineamiento. Si la cadena es *provisional* (§6: la calculó un programa y nadie la ha
+  comprobado) se enciende igualmente y se dice al lado.
   - **También sale apagado si al CBCT le faltan cortes** (`Espaciado.mideCortes`): algún
     hueco entre cortes vecinos de al menos el doble del paso regular de la serie. Cada
     corte se dibuja bien, pero entre ellos no hay nada que dibujar. Ensanchar los splats

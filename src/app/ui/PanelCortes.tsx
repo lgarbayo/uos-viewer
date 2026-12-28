@@ -3,7 +3,7 @@
  *
  * ⚠️ **Son para consultar, y el panel dice todo lo que limita lo que se ve**: que donde sale
  * rayado no hay corte, a cuánto está el axial del centro, que los grises no son unidades
- * Hounsfield y que la colocación falla 1–3 mm y nadie la ha comprobado. No hay herramienta de
+ * Hounsfield y que la colocación falla milímetros y casi nunca la ha comprobado nadie. No hay herramienta de
  * medir, a propósito: medir sobre esto es una función de producto sanitario.
  *
  * El trabajo —leer, comprobar la huella, descomprimir— es del Worker (`LectorCortes`). Los
@@ -62,7 +62,7 @@ const es = {
   rayado: 'Lo rayado no tiene imagen: ahí no hay corte, o el CBCT no llega.',
   grises: 'Grises de CBCT, no unidades Hounsfield calibradas.',
   enSuMarco: 'El CBCT ya está en el marco de la escena.',
-  colocacion: (como: ReactNode, sinVerificar: boolean) => <>La pieza puede estar 1–3 mm fuera del
+  colocacion: (como: ReactNode, sinVerificar: boolean) => <>La pieza puede estar varios milímetros fuera del
     centro: la colocación ({como}) {sinVerificar ? 'no la ha comprobado ninguna persona'
       : 'consta como comprobada por una persona'}.</>,
 };
@@ -103,7 +103,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     rayado: 'Hatched areas have no image: there is no slice there, or the CBCT does not reach.',
     grises: 'CBCT grays, not calibrated Hounsfield units.',
     enSuMarco: 'The CBCT is already in the frame of the scene.',
-    colocacion: (como, sinVerificar) => <>The tooth may be 1–3 mm off center: the placement
+    colocacion: (como, sinVerificar) => <>The tooth may be several millimeters off center: the placement
       ({como}) {sinVerificar ? 'has not been checked by any person'
         : 'is declared as checked by a person'}.</>,
   },
