@@ -503,8 +503,7 @@ function FichaSegmentacion({ s }: { s: Segmentacion }) {
           ? <code title={s.pesos}>sha256:{s.pesos.slice(0, 12)}…</code> : noDeclarado}</dd>
         <dt>{t.regimen}</dt><dd>
           {s.capa !== null ? <span className="l3">{t.capa(s.capa)}</span> : noDeclarado}
-          {s.estado && <> · {s.estado}</>}
-          {s.jurisdicciones.length > 0 && <> · {s.jurisdicciones.join(', ')}</>}
+          {s.regimen.length > 0 && <> · {s.regimen.join(', ')}</>}
         </dd>
         <dt>{t.indexa}</dt><dd>{s.fuentes.join(', ') || noDeclarado}
           {s.etiquetadas !== null && s.total !== null

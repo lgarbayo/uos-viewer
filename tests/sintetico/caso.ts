@@ -152,7 +152,8 @@ function capasDeGaussianas(
     sidecar: { uri: `derived/seg_${id}.meta.json`, json: {
       model: { name: 'etiquetas-sinteticas', version: null, weights_sha256: null },
       source_assets: [`asset.${id}`],
-      regulatory: { layer: 3, status: 'investigational', jurisdictions: [] },
+      regulatory: { layer: 3, clearances: [{ jurisdiction: 'EU', regime: 'MDR',
+        status: 'investigational', reference: null }] },
       generated: '2026-01-15T00:00:00+00:00',
       encoding: { dtype: 'int16-le', count: c.etiquetas.length,
         indexes: 'un código por gaussiana, en su orden', vocabulary: 'ISO-3950 (FDI)' },

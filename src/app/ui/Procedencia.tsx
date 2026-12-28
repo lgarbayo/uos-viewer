@@ -278,7 +278,7 @@ export function Procedencia({
                 {/* La Capa y el régimen, tal como los declara el sidecar: no se suponen. */}
                 {seg?.capa != null ? <span className="l3">{t.capa(seg.capa)}</span>
                   : <span className="sinver">{t.capaNoDeclarada}</span>}
-                {seg?.estado && <> · {seg.estado}</>}
+                {seg && seg.regimen.length > 0 && <> · {seg.regimen.join(', ')}</>}
                 {/* El hash va TAL COMO VIENE: si el emisor declara uno equivocado, el visor no
                     lo corrige ni lo esconde. */}
                 {seg && (seg.pesos

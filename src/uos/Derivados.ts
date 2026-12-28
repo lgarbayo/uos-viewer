@@ -14,11 +14,7 @@ export interface MetaSegmentacion {
     readonly weights_sha256: string | null;
   };
   readonly source_assets: readonly string[];
-  readonly regulatory: {
-    readonly layer: number;
-    readonly status: string;
-    readonly jurisdictions: readonly string[];
-  };
+  readonly regulatory: { readonly layer: number };
   readonly generated: string;
   readonly encoding: {
     readonly dtype: string;

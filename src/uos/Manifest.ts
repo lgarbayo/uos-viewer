@@ -18,8 +18,6 @@ export type ClaseAsset =
 
 export interface Regulatorio {
   readonly layer: number;
-  readonly status?: string | null;
-  readonly jurisdictions?: readonly string[];
 }
 
 export interface ParteAsset {

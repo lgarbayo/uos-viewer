@@ -46,8 +46,8 @@ export interface Segmentacion {
   readonly version: string | null;
   readonly pesos: string | null;
   readonly capa: number | null;
-  readonly estado: string | null;
-  readonly jurisdicciones: readonly string[];
+  /** Lo que dice cada regulador, `investigational (EU · MDR)`. Vacío: el emisor no lo declara. */
+  readonly regimen: readonly string[];
   readonly generado: string | null;
   readonly indexa: string | null;
   readonly vocabulario: string | null;
@@ -65,6 +65,18 @@ const obj = (x: unknown): Record<string, unknown> =>
   x !== null && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : {};
 const texto = (x: unknown): string | null => (typeof x === 'string' && x ? x : null);
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+
+/** Un estado por regulador, o el estado suelto con su lista de países de los sidecars anteriores. */
+function regimenDe(reg: Record<string, unknown>): string[] {
+  const lista = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+  const dichos: [unknown, unknown[]][] = Array.isArray(reg['clearances'])
+    ? reg['clearances'].map(obj).map((c) => [c['status'], [c['jurisdiction'], c['regime']]])
+    : [[reg['status'], lista(reg['jurisdictions'])]];
+  return dichos.flatMap(([estado, ante]) => {
+    const donde = ante.filter(texto).join(' · ');
+    return texto(estado) ? [`${estado}${donde && ` (${donde})`}`] : [];
+  });
+}
 
 /** Interpreta un sidecar de `derived_seg`. Tolerante: lo que falta queda en `null`. */
 export function interpretaSegmentacion(id: string, uri: string, raw: unknown): Segmentacion {
@@ -117,8 +129,7 @@ export function interpretaSegmentacion(id: string, uri: string, raw: unknown): S
     version: texto(modelo['version']),
     pesos: texto(modelo['weights_sha256']),
     capa: num(reg['layer']),
-    estado: texto(reg['status']),
-    jurisdicciones: Array.isArray(reg['jurisdictions']) ? reg['jurisdictions'].map(String) : [],
+    regimen: regimenDe(reg),
     generado: texto(d['generated']),
     indexa: texto(enc['indexes']),
     vocabulario: texto(enc['vocabulary']),
