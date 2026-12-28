@@ -6,3 +6,8 @@ dist/
 # contenedor lleva DICOM, mallas y fotos de un paciente aunque esten seudonimizados.
 *.uos
 public/casos/
+
+# Lo que escribe `npm run sintetico`. Y ningún DICOM, ni siquiera inventado: los de verdad llevan
+# el nombre del paciente en la cabecera.
+casos-sinteticos/
+*.dcm

@@ -13,6 +13,7 @@
  * o 299 antes del primer fotograma, que es justo el presupuesto del §11.4.
  */
 
+import { sha256Hex } from './Huella';
 import { canonico, comoLeer, EXTENSIONES_CONOCIDAS, UOS_VERSION, type Lectura } from './Identificadores';
 import type { Asset, ClaseAsset, Manifiesto, Registro } from './Manifest';
 import type { Reader } from './Reader';
@@ -176,6 +177,12 @@ export class UosLoader {
     return this.zip.leer(asset.uri + nombre);
   }
 
+  /** Los ficheros de un asset-directorio que viajan dentro, para leer de cada uno lo que haga falta. */
+  lectoresDe(asset: Asset): Reader[] {
+    return (asset.parts ?? []).filter((p) => this.zip.entrada(asset.uri + p.name))
+      .map((p) => this.zip.lector(asset.uri + p.name));
+  }
+
   /** El sidecar de un asset, si lo declara. Para el volumen evita parsear DICOM (§5.2). */
   async sidecar<T>(asset: Asset): Promise<T | null> {
     return asset.sidecar_uri ? this.zip.leerJSON<T>(asset.sidecar_uri) : null;
@@ -197,12 +204,7 @@ export class UosLoader {
    * Quien quiera la garantía la pide.
    */
   async verifica(asset: Asset): Promise<boolean> {
-    const crudo = await this.bytes(asset);
-    const digest = await crypto.subtle.digest('SHA-256', crudo as BufferSource);
-    const hex = [...new Uint8Array(digest)]
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-    return hex === asset.sha256;
+    return await sha256Hex(await this.bytes(asset)) === asset.sha256;
   }
 }
 

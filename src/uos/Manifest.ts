@@ -26,6 +26,12 @@ export interface ParteAsset {
   readonly name: string;
   readonly sha256: string;
   readonly bytes: number;
+  /**
+   * Qué corte es y cuáles son sus píxeles, según DICOM (§Volume). Son lo que permite reconocerlo
+   * cuando alguien reescribió su cabecera: ahí el `sha256` del fichero ya no coincide.
+   */
+  readonly sop_instance_uid?: string | null;
+  readonly pixel_data_sha256?: string | null;
 }
 
 export interface Asset {

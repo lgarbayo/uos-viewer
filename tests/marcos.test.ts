@@ -45,6 +45,21 @@ describe('colocar un marco en el canónico con las registraciones declaradas', (
     expect(colocaEnCanonico(m, 'ct.c')!.pasos.map((p) => p.invertido)).toEqual([false, true]);
   });
 
+  it('entre dos caminos igual de cortos, el de ids menores: no depende del orden de la lista', () => {
+    const registros: Partial<Registro>[] = [
+      { id: 'b', source_frame: 'ct', target_frame: 'x', transform_4x4_row_major: traslada(1, 0, 0) },
+      { id: 'c', source_frame: 'ct', target_frame: 'y', transform_4x4_row_major: traslada(2, 0, 0) },
+      { id: 'd', source_frame: 'x', target_frame: 'ios' }, { id: 'a', source_frame: 'y', target_frame: 'ios' },
+      // El más corto gana siempre, se llame como se llame; pero éste no llega al canónico.
+      { id: '0', source_frame: 'ct', target_frame: 'suelto' },
+    ];
+    // Se comparan leídos desde el marco: `b, d` va antes que `c, a`.
+    for (const lista of [registros, [...registros].reverse()]) {
+      expect(colocaEnCanonico(manifiesto(lista), 'ct')!.pasos.map((p) => p.registro.id)).toEqual(['b', 'd']);
+      expect(lleva(manifiesto(lista), 'ct', [0, 0, 0])).toEqual([1, 0, 0]);
+    }
+  });
+
   it('un marco sin camino al canónico NO se coloca: no se inventa un alineamiento', () => {
     const m = manifiesto([{ source_frame: 'a', target_frame: 'b' }]);
     expect(colocaEnCanonico(m, 'a')).toBeNull();
