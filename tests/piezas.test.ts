@@ -63,10 +63,14 @@ describe('el FDI por gaussiana', () => {
     s.añadeApariencia('ap', 'apariencia', campo(n));
     const { pos, fdi } = fdiDe(s, 'ap');
     expect(pos.length / 3).toBeLessThan(n);
+    // Se cuentan y se comprueba una vez: un `expect` por gaussiana son seiscientos mil, y en
+    // una maquina cargada el test se pasaba de los cinco segundos sin haber fallado nada.
+    let deOtra = 0;
     for (let i = 0; i < pos.length / 3; i++) {
       // `pos[i*3]` es el indice ORIGINAL de esa gaussiana, por como se construyo el campo.
-      expect(fdi[i], `la gaussiana ${i} lleva el FDI de otra`).toBe(esperado(pos[i * 3]!));
+      if (fdi[i] !== esperado(pos[i * 3]!)) deOtra++;
     }
+    expect(deOtra, 'gaussianas con el FDI de otra').toBe(0);
   });
 
   it('una capa sin region_id no promete seleccion', () => {
