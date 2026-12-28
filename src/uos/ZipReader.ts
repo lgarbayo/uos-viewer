@@ -13,6 +13,8 @@
  * que este visor tolerase ficheros que otro rechazaría.
  */
 
+import type { Reader } from './Reader';
+
 const FIRMA_EOCD = 0x06054b50;
 const FIRMA_EOCD64 = 0x06064b50;
 const FIRMA_CENTRAL = 0x02014b50;
@@ -102,6 +104,25 @@ export class ZipReader {
    * del nombre que da el central es una suposición que falla con `zip -X` y con Info-ZIP.
    */
   async leer(nombre: string): Promise<Uint8Array> {
+    const { inicio, fin } = await this.rango(nombre);
+    return this.origen.slice(inicio, fin);
+  }
+
+  /** Una entrada como si fuera un fichero suelto: para leer de ella sólo un trozo. */
+  lector(nombre: string): Reader {
+    let rango: Promise<{ inicio: number; fin: number }> | undefined;
+    const donde = () => (rango ??= this.rango(nombre));
+    return {
+      size: async () => this.entrada(nombre)?.bytes ?? 0,
+      slice: async (i, f) => {
+        const { inicio, fin } = await donde();
+        return this.origen.slice(inicio + i, Math.min(inicio + f, fin));
+      },
+    };
+  }
+
+  /** Dónde están los datos de una entrada dentro del contenedor: `[inicio, fin)`. */
+  private async rango(nombre: string): Promise<{ inicio: number; fin: number }> {
     const e = this.entrada(nombre);
     if (!e) throw new Error(`El contenedor no lleva \`${nombre}\`.`);
     if (e.comprimido) {
@@ -121,7 +142,7 @@ export class ZipReader {
     }
     const inicio =
       e.offsetCabecera + 30 + dv.getUint16(26, true) + dv.getUint16(28, true);
-    return this.origen.slice(inicio, inicio + e.bytes);
+    return { inicio, fin: inicio + e.bytes };
   }
 
   async leerTexto(nombre: string): Promise<string> {

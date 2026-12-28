@@ -8,7 +8,7 @@
  * la capa no se coloca: dibujarla «donde caiga» sería inventar un alineamiento.
  */
 
-import { Matrix4 } from 'three';
+import { Matrix4, type Vector3 } from 'three';
 
 import { esProvisional, type Manifiesto, type Registro } from '../uos/Manifest';
 
@@ -44,48 +44,36 @@ function matrizDe(r: Registro): Matrix4 {
 
 /**
  * La colocación de `marco` en el canónico, o `null` si ninguna cadena de registraciones
- * los une. El camino es el MÁS CORTO: cada salto añade el error de una registración.
+ * los une. El camino es el MÁS CORTO: cada salto añade el error de una registración. Entre dos
+ * igual de cortos, el de ids menores leídos desde `marco`, que es la regla del lector de
+ * referencia: el resultado no puede depender del orden en que alguien escribió la lista.
  */
 export function colocaEnCanonico(m: Manifiesto, marco: string): Colocacion | null {
   const canonico = m.canonical_frame.id;
-  if (marco === canonico) {
-    return { matriz: new Matrix4(), pasos: [], provisional: false, sinVerificar: false };
+  // Las registraciones que tocan un marco. Recorrida al revés, una registración es su inversa.
+  const desde = (f: string): (Paso & { readonly hacia: string })[] => m.registrations.flatMap((r) => [
+    ...(r.source_frame === f ? [{ registro: r, invertido: false, hacia: r.target_frame }] : []),
+    ...(r.target_frame === f ? [{ registro: r, invertido: true, hacia: r.source_frame }] : []),
+  ]);
+  // A cuántos saltos está cada marco. Un `Map` se recorre incluyendo lo que se le va añadiendo,
+  // así que esto es una búsqueda en anchura.
+  const saltos = new Map([[canonico, 0]]);
+  for (const [f, n] of saltos) {
+    for (const { hacia } of desde(f)) if (!saltos.has(hacia)) saltos.set(hacia, n + 1);
   }
-  // Búsqueda en anchura desde el canónico: `previo[f]` es cómo se llegó a `f`.
-  const previo = new Map<string, { desde: string; paso: Paso }>();
-  const visto = new Set([canonico]);
-  let frontera = [canonico];
-  while (frontera.length && !visto.has(marco)) {
-    const siguiente: string[] = [];
-    for (const f of frontera) {
-      for (const r of m.registrations) {
-        // Desde el canónico hacia fuera: si la registración llega a `f`, su origen se
-        // alcanza aplicándola tal cual; si sale de `f`, su destino se alcanza invertida.
-        const vecinos: [string, boolean][] = [];
-        if (r.target_frame === f) vecinos.push([r.source_frame, false]);
-        if (r.source_frame === f) vecinos.push([r.target_frame, true]);
-        for (const [otro, invertido] of vecinos) {
-          if (visto.has(otro)) continue;
-          visto.add(otro);
-          previo.set(otro, { desde: f, paso: { registro: r, invertido } });
-          siguiente.push(otro);
-        }
-      }
-    }
-    frontera = siguiente;
-  }
-  if (!visto.has(marco)) return null;
+  if (!saltos.has(marco)) return null;
 
-  // De `marco` hacia el canónico, componiendo en el orden en que se aplican.
   const pasos: Paso[] = [];
   const matriz = new Matrix4();
   for (let f = marco; f !== canonico;) {
-    const p = previo.get(f)!;
-    const mm = matrizDe(p.paso.registro);
-    if (p.paso.invertido) mm.invert();
-    matriz.premultiply(mm);
-    pasos.push(p.paso);
-    f = p.desde;
+    const { registro, invertido, hacia } = desde(f)
+      .filter((p) => saltos.get(p.hacia) === saltos.get(f)! - 1)
+      .reduce((a, b) => (b.registro.id < a.registro.id ? b : a));
+    const paso = matrizDe(registro);
+    if (invertido) paso.invert();
+    matriz.premultiply(paso);
+    pasos.push({ registro, invertido });
+    f = hacia;
   }
   return {
     matriz,
@@ -93,4 +81,9 @@ export function colocaEnCanonico(m: Manifiesto, marco: string): Colocacion | nul
     provisional: pasos.some((p) => esProvisional(p.registro)),
     sinVerificar: pasos.some((p) => !p.registro.verified_by),
   };
+}
+
+/** Un punto del canónico visto desde el marco de `c`: las mismas registraciones, al revés. */
+export function desdeCanonico(c: Colocacion, p: Vector3): Vector3 {
+  return p.clone().applyMatrix4(c.matriz.clone().invert());
 }

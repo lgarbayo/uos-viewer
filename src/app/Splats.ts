@@ -36,6 +36,7 @@ import {
   NormalBlending,
   Points,
   ShaderMaterial,
+  Vector3,
   WebGLRenderTarget,
   type OrthographicCamera,
   type PerspectiveCamera,
@@ -634,6 +635,21 @@ export class Splats {
       p.geometry.getAttribute('position') as BufferAttribute,
     ).applyMatrix4(p.matrix);
     return caja.isEmpty() ? null : caja;
+  }
+
+  /**
+   * El centro de una pieza, en el marco de la escena: la mediana de sus gaussianas en cada eje.
+   *
+   * La mediana y no la media, para que una mota numerada lejos del diente no la mueva.
+   */
+  centroDe(fdi: number): Vector3 | null {
+    const p = this.nubes.get(this.capas.find((c) => c.conFdi && c.piezas.includes(fdi))?.id ?? '');
+    if (!p) return null;
+    const pos = p.geometry.getAttribute('position'), codigo = p.geometry.getAttribute('fdi');
+    const suyas = Array.from({ length: pos.count }, (_, i) => i).filter((i) => codigo.getX(i) === fdi);
+    const mediana = (eje: 0 | 1 | 2): number =>
+      suyas.map((i) => pos.getComponent(i, eje)).sort((a, b) => a - b)[suyas.length >> 1]!;
+    return new Vector3(mediana(0), mediana(1), mediana(2)).applyMatrix4(p.matrix);
   }
 
   /** La primera capa que sea APARIENCIA, que es la que se enseña por defecto. */

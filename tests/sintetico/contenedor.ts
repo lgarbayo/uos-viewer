@@ -7,7 +7,9 @@
 
 import { createHash } from 'node:crypto';
 
-import type { ClaseAsset, Extension, Manifiesto, Registro, Visita } from '../../src/uos/Manifest';
+import type {
+  ClaseAsset, Extension, Manifiesto, ParteAsset, Registro, Visita,
+} from '../../src/uos/Manifest';
 import { escribeZip } from '../../src/uos/Zip';
 
 /** Cómo se llaman los identificadores del formato en cada generación de contenedores. */
@@ -55,6 +57,17 @@ export interface AssetSintetico {
   readonly capa?: number;
   /** El `.meta.json`, `.gs.json` o `.volume.json` que lo describe. */
   readonly sidecar?: { readonly uri: string; readonly json: unknown };
+  /** Un asset-directorio: la serie DICOM, corte a corte. Entonces `datos` va vacío. */
+  readonly partes?: readonly ParteSintetica[];
+  /** Se declara por su huella y no viaja dentro. */
+  readonly externo?: boolean;
+}
+
+export interface ParteSintetica {
+  readonly nombre: string;
+  readonly datos: Uint8Array;
+  readonly sop_instance_uid?: string;
+  readonly pixel_data_sha256?: string;
 }
 
 export interface DescripcionUos {
@@ -73,6 +86,12 @@ export interface DescripcionUos {
 export const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
 export const aBytes = (d: Uint8Array | string): Uint8Array =>
   typeof d === 'string' ? new TextEncoder().encode(d) : d;
+
+/** La huella de un directorio, como la define el formato: por identificador y píxeles. */
+function huellaDeSerie(partes: readonly ParteAsset[]): string {
+  return sha256([...partes].sort((a, b) => a.sop_instance_uid! < b.sop_instance_uid! ? -1 : 1)
+    .map((p) => `${p.sop_instance_uid}\0${p.pixel_data_sha256}\n`).join(''));
+}
 
 /** El primer marco es el canónico. */
 export async function escribeUos(d: DescripcionUos): Promise<Uint8Array> {
@@ -95,11 +114,16 @@ export async function escribeUos(d: DescripcionUos): Promise<Uint8Array> {
     extensions_required: d.exigidas ?? [],
     assets: d.assets.map((a) => {
       const datos = aBytes(a.datos);
+      const parts = a.partes?.map(({ nombre, datos: b, ...ids }) =>
+        ({ name: nombre, sha256: sha256(b), bytes: b.length, ...ids }));
+      const huella = parts ? huellaDeSerie(parts) : sha256(datos);
       return {
-        id: a.id, kind: a.kind, visit: a.visit, uri: a.uri, media_type: a.tipo,
-        sha256: sha256(datos), bytes: datos.length, frame: a.frame,
+        id: a.id, kind: a.kind, visit: a.visit, uri: a.externo ? `sha256:${huella}` : a.uri,
+        media_type: a.tipo, sha256: huella,
+        bytes: parts ? parts.reduce((s, p) => s + p.bytes, 0) : datos.length, frame: a.frame,
         load_priority: a.prioridad ?? 10, regulatory: { layer: a.capa ?? 1, clearances: [] },
-        ...(a.sidecar ? { sidecar_uri: a.sidecar.uri } : {}),
+        ...(a.sidecar ? { sidecar_uri: a.sidecar.uri } : {}), ...(parts ? { parts } : {}),
+        ...(a.externo ? { external: true } : {}),
       };
     }),
   } satisfies Omit<Manifiesto, 'extensions'> & { extensions: Record<string, Extension> };
@@ -107,7 +131,9 @@ export async function escribeUos(d: DescripcionUos): Promise<Uint8Array> {
   return escribeZip([
     { nombre: 'manifest.json', datos: json(manifiesto) },
     { nombre: 'views.json', datos: json({ views: d.vistas }) },
-    ...d.assets.map((a) => ({ nombre: a.uri, datos: aBytes(a.datos) })),
+    ...d.assets.filter((a) => !a.externo).flatMap((a) => a.partes
+      ? a.partes.map((p) => ({ nombre: a.uri + p.nombre, datos: p.datos }))
+      : [{ nombre: a.uri, datos: aBytes(a.datos) }]),
     ...d.assets.flatMap((a) => a.sidecar ? [{ nombre: a.sidecar.uri, datos: json(a.sidecar.json) }] : []),
   ], { comprime: false });
 }

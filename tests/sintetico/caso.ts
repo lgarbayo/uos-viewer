@@ -12,6 +12,7 @@ import { Arcada, type OpcionesArcada, type Vec3 } from './arcada';
 import {
   escribeUos, NOMBRES, sha256, type AssetSintetico, type DescripcionUos, type Nombres,
 } from './contenedor';
+import { descriptorDe, serieSintetica, type OpcionesSerie } from './dicom';
 import { apariencia, campoCbct, compuesto, type CapaSintetica } from './gaussianas';
 
 export const MARCO_ESCANER = 'frame.ios_master';
@@ -33,6 +34,9 @@ export interface OpcionesCaso {
   /** Gaussianas por corona y paso de la rejilla del CBCT, en mm. Pocas bastan en los tests. */
   readonly porCorona?: number;
   readonly paso?: number;
+  /** Si declara la serie DICOM del CBCT, y si viaja dentro o sólo su huella. */
+  readonly cbct?: 'dentro' | 'fuera';
+  readonly serie?: OpcionesSerie;
   /** Para romper algo a propósito justo antes de escribir. */
   readonly cambia?: (d: DescripcionUos) => DescripcionUos;
 }
@@ -58,6 +62,7 @@ export async function casoSintetico(o: OpcionesCaso = {}): Promise<Uint8Array> {
     assets: [
       ...capasDeGaussianas(a, n, visit, o),
       ...clinicos(n, visit),
+      ...(o.cbct ? [volumen({ ...o.serie, arcada: a }, visit, o.cbct === 'fuera')] : []),
     ],
   };
   return escribeUos(o.cambia ? o.cambia(d) : d);
@@ -116,6 +121,12 @@ function capasDeGaussianas(
       etiquetas('appearance', piel, MARCO_ESCANER),
     ]),
   ];
+}
+
+function volumen(serie: OpcionesSerie, visit: string, externo: boolean): AssetSintetico {
+  return { id: 'asset.ct_001', kind: 'volume', uri: 'volume/ct_001/', datos: '', externo,
+    tipo: 'application/dicom', frame: MARCO_CBCT, visit, prioridad: 30, partes: serieSintetica(serie),
+    sidecar: { uri: 'volume/ct_001.volume.json', json: descriptorDe(serie, MARCO_CBCT) } };
 }
 
 /** El informe transcrito y dos valores que propuso un modelo: uno con fuente y otro sin ella. */

@@ -1,4 +1,5 @@
 /** Joins separately stored inferred labels by source asset and declared index order. */
+import { sha256Hex } from './Huella';
 import type { Asset } from './Manifest';
 import type { UosLoader } from './UosLoader';
 
@@ -32,9 +33,8 @@ export async function leeEtiquetas(uos: UosLoader, source: Asset, count: number,
   const expected = match.meta.encoding?.source_positions_sha256;
   if (expected) {
     if (!positions) throw new Error('Faltan posiciones para verificar el orden de las etiquetas');
-    const digest = await crypto.subtle.digest('SHA-256', positions as BufferSource);
-    const actual = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-    if (actual !== expected) throw new Error('El orden de posiciones no coincide con las etiquetas FDI');
+    const bytes = new Uint8Array(positions.buffer, positions.byteOffset, positions.byteLength);
+    if (await sha256Hex(bytes) !== expected) throw new Error('El orden de posiciones no coincide con las etiquetas FDI');
   }
   return { ...match, labels: decodificaEtiquetas(await uos.bytes(match.asset), match.meta, count) };
 }
