@@ -11,6 +11,7 @@ el punto de que UOS sea un formato y no *el formato de alguien*.
 npm install
 npm run dev          # arrastra un .uos a la ventana
 npm test             # los tests del lector (ver más abajo)
+npm run sintetico    # escribe un caso inventado en casos-sinteticos/, para abrirlo
 ```
 
 ## Cómo se ve: el caso de noviembre
@@ -116,6 +117,33 @@ ruidosamente donde el spec lo exige:
   4 GB con los campos de 32 bits daría offsets truncados: entradas apuntando a mitad de
   otro fichero, sin error.
 
+## Versiones y nombres del formato
+
+El visor conoce **UOS 0.4** y mira `uos_version` antes que nada:
+
+- **Una versión anterior** (0.2, 0.3) se abre igual, con sus nombres traducidos.
+- **Una menor posterior** se abre y se avisa: lo que haya añadido no se enseña.
+- **Una mayor posterior no se abre.** El peligro no son los campos que no se conocen, sino los
+  que sí se conocen y han cambiado de significado: se leerían mal sin que nada fallara.
+
+Con las extensiones hace lo que pide el spec: la que está en `extensions_used` y no conoce se
+nombra y se deja sin leer; la que está en `extensions_required` y no conoce impide abrir.
+
+La 0.4 cambió los nombres de sus perfiles, esquemas y extensiones, y nada de lo que significan.
+**La equivalencia está en un solo sitio**, `src/uos/Identificadores.ts`, con la misma regla que
+el lector de referencia:
+
+| Nombre | Se lee como el de la 0.4 |
+|---|---|
+| `uos-*`, `uos_*` | es el de la 0.4 |
+| `histora-*`, `histora_*` | sólo si el contenedor declara la **0.3** |
+| `ash-*`, `ash_*` | siempre: son de antes del formato, y este visor ya los aceptaba |
+
+En una 0.4 un `histora-*` es el identificador de otro, así que no se pinta ni se interpreta:
+sale nombrado en los reparos. El panel **Contenedor → Formato** enseña la versión, las
+extensiones y cada nombre traducido. El nombre del modelo de `derived/` no se traduce: es lo que
+el emisor dice de su modelo, no un nombre del formato.
+
 ## Estado frente al §11 del spec
 
 Lo implementado es el **§11.1 (pipeline de carga)** y los pasos **1 y 3 del §11.2**. Lo
@@ -124,6 +152,7 @@ demás está por hacer y aquí queda escrito cuál es cuál, para que nadie lo d
 | §11 | Estado |
 |---|---|
 | `UosLoader`: manifiesto, `load_priority`, carga perezosa | **sí** |
+| `uos_version` y extensiones: avisar de lo que no se lee, o no abrir | **sí** |
 | `ZipRangeReader` (HTTP / `File` / disco) | **sí** |
 | Verificación `sha256` por asset, a petición | **sí** |
 | Sacar un asset al disco, verificando el hash antes (§8: export ⇒ obligatoria) | **sí** |
@@ -163,9 +192,9 @@ ve lo que traiga en gaussianas y no su malla.
 
 El §11.2 pide un solo GS pass. Aquí hay dos caminos, y la razón es el dato:
 
-- **Campo de densidad** (`ash-twin/1.0`) → sprites aditivos propios, en `Splats.ts`.
+- **Campo de densidad** (`uos-twin/1.0`) → sprites aditivos propios, en `Splats.ts`.
   Composición por suma, sin ordenar. El porqué está abajo.
-- **Apariencia** (`ash-gs-apariencia/1.0`) → **`@mkkellogg/gaussian-splats-3d`**, que es lo
+- **Apariencia** (`uos-gs-appearance/1.0`) → **`@mkkellogg/gaussian-splats-3d`**, que es lo
   que el spec nombra en §11.2 paso 3, en `Apariencia.ts`.
 
 **Por qué la apariencia necesita el rasterizador de verdad, medido.** Es 3DGS: mezcla
@@ -275,7 +304,7 @@ gaussiano del CBCT. No hay mallas sólidas.
   2. **Sin apariencia pintada pero con compuesto CBCT + escáner** (`scene/composite.ply`, el
      mismo camino del §11.2 que el campo del CBCT): sus gaussianas con
      `source_modality = 1`, en `Escaner.ts`. Solo si el descriptor declara un perfil de
-     medida (`ash-twin/1.0`, `histora-twin/1.0`) y `measured: true`. Un compuesto ajustado
+     medida (`uos-twin/1.0`) y `measured: true`. Un compuesto ajustado
      no se pinta como forma del escáner, y el panel dice por qué. Posición, escala y rotación son **forma
      medida** del escáner y se colocan con la registración declarada. El color es **marfil
      neutro de visualización** y la opacidad también es de visualización. `density` **no**
@@ -365,6 +394,12 @@ sabe qué modelo se usó, sólo lo que el contenedor afirma.
 
 Los motivos de la puerta de revisión ya estaban en «Clínico» y no cambian.
 
+**Los valores clínicos que propuso un modelo van aparte.** Si el contenedor los trae
+(`derived/clinical_NNN.json`, extensión `uos_clinical_inference`), la ficha de la pieza los pinta
+en su propio bloque, con su Capa, el modelo y el documento del que salieron, y nunca dentro de lo
+que dice el informe: un pH que un modelo dedujo no puede leerse como uno que alguien midió. Las
+medidas que no son de una pieza salen igual, en «Clínico».
+
 ## Tests
 
 Los tests corren contra `.uos` **de verdad**, porque lo único que no prueba un fixture
@@ -379,6 +414,12 @@ UOS_CORE=/ruta/a/core.uos UOS_VOL=/ruta/a/con-volumen.uos npm test
 Dos de ellos cuentan los bytes pedidos y exigen que abrir el contenedor y leer un asset
 cueste una fracción de su tamaño: es la prueba de que la lectura es de verdad por rangos y
 no una descarga disfrazada.
+
+El resto usa un **caso sintético** que se genera en memoria (`tests/sintetico/`): una arcada
+hecha con fórmulas, sin datos de nadie, con todas las capas que el visor sabe leer. El mismo
+caso se escribe con los nombres de la 0.4, de la 0.3 y de antes del formato, y lo que se lee de
+cada uno tiene que coincidir. `npm run sintetico -- carpeta` lo guarda en disco para abrirlo en
+el visor.
 
 ## Y qué NO es
 
@@ -395,15 +436,14 @@ copiar no sirve de referencia.
 
 ## Compatibilidad del complete case de octubre de 2026
 
-Lee los documentos clínicos `ash-clinical/1.0` e `histora-clinical/2.0`, incluyendo
-valores con procedencia individual, alternativas y campos ausentes. Un documento
-clínico no soportado se comunica sin interrumpir la visualización.
+Lee las dos generaciones de la capa clínica: la de valores sueltos (`ash-clinical/1.0`) y la de
+hoy (`uos-clinical/2.0`), que lleva valores con procedencia individual, alternativas y campos
+ausentes. Un documento clínico no soportado se comunica sin interrumpir la visualización.
 
 La apariencia puede estar en la escena original o en un GLB separado bajo
 `derived/`. La regeneración conserva la identidad y el hash de ambas fuentes.
 El panel Contenedor presenta el registro de fidelidad declarado por el emisor;
-no valida evidencia ni acredita aptitud clínica. Se mantienen los perfiles de
-agosto y se reconocen los perfiles `histora-*` explícitamente soportados.
+no valida evidencia ni acredita aptitud clínica.
 
 Las etiquetas FDI pueden viajar como assets `derived_seg` separados, indexados
 por gaussiana o por vértice. Se verifica su fuente, hash, recuento y, cuando existe,
