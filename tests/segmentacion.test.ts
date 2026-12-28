@@ -6,7 +6,8 @@ import { interpretaSegmentacion, margenDePieza } from '../src/app/Segmentacion';
 const completo = {
   model: { name: 'segmentador', version: 'v1', weights_sha256: 'ab'.repeat(32) },
   source_assets: ['asset.scene'],
-  regulatory: { layer: 3, status: 'investigational', jurisdictions: [] },
+  regulatory: { layer: 3, clearances: [
+    { jurisdiction: 'EU', regime: 'MDR', status: 'investigational', reference: null }] },
   generated: '2026-11-20T12:25:02+00:00',
   encoding: { dtype: 'int16-le', count: 10, indexes: 'un código por vértice', vocabulary: 'ISO-3950 (FDI)' },
   per_tooth_boundary: { criterion: 'p95', note: '', teeth: {
@@ -29,9 +30,20 @@ describe('lo que declara una segmentación de derived/', () => {
     expect(s.version).toBe('v1');
     expect(s.pesos).toHaveLength(64);
     expect(s.capa).toBe(3);
-    expect(s.estado).toBe('investigational');
+    expect(s.regimen).toEqual(['investigational (EU · MDR)']);
     expect(s.piezas).toEqual([11, 16]);
     expect(s.frontera?.get(16)?.within_expert_range).toBe(false);
+  });
+
+  it('dice lo de cada regulador por separado, y sigue leyendo la forma anterior', () => {
+    const de = (regulatory: unknown) => interpretaSegmentacion('a', 'x', { regulatory }).regimen;
+    expect(de({ clearances: [{ jurisdiction: 'EU', regime: 'MDR', status: 'investigational' },
+      { jurisdiction: 'US', regime: 'FDA-510k', status: 'cleared' }] }))
+      .toEqual(['investigational (EU · MDR)', 'cleared (US · FDA-510k)']);
+    expect(de({ status: 'investigational', jurisdictions: ['EU'] })).toEqual(['investigational (EU)']);
+    expect(de({ status: 'investigational', jurisdictions: [] })).toEqual(['investigational']);
+    // Una lista vacía es «no declarado», no «autorizado».
+    expect(de({ clearances: [] })).toEqual([]);
   });
 
   it('lo que el emisor deja a null se queda en null: no se rellena con lo que «sabemos»', () => {

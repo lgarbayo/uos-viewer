@@ -4,7 +4,7 @@ import { avisoDeFrontera, type MetaSegmentacion } from '../src/uos/Derivados';
 const base = {
   model: { name: 'ash-seg-teeth', version: '0', weights_sha256: null },
   source_assets: ['asset.scene'],
-  regulatory: { layer: 3, status: 'investigational', jurisdictions: [] },
+  regulatory: { layer: 3 },
   generated: '2026-08-27T00:00:00Z',
   encoding: { dtype: 'int16-le', count: 3, indexes: '', vocabulary: 'ISO-3950 (FDI)' },
   labels: { present: [11, 15], n_labelled: 2, n_total: 3 },
