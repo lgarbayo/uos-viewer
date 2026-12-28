@@ -1,18 +1,20 @@
 /**
  * `clinical/observations.json` — lo que el informe dice de cada pieza.
  *
- * ⚠️ **Esto NO es UOS v0.2.** El borrador no define atributos clinicos por diente: su §9
- * los manda a `Observation` de FHIR, o sea a un servidor. La consecuencia es que un `.uos`
- * suelto no puede contestar «que dice el informe del 24», que es la pregunta que un
- * clinico hace delante del modelo. El emisor lo declara como extension propia
- * (`schema: ash-clinical/1.0`) y este visor lo lee **solo si esta**, sin exigirlo: un
- * contenedor de otro emisor no lo traera y tiene que seguir abriendose igual.
+ * ⚠️ **Es una EXTENSION del formato (`uos_clinical`), no su nucleo.** El nucleo manda los
+ * atributos clinicos por diente a `Observation` de FHIR, o sea a un servidor. La
+ * consecuencia es que un `.uos` suelto no podria contestar «que dice el informe del 24», que
+ * es la pregunta que un clinico hace delante del modelo. Este visor la lee **solo si esta**,
+ * sin exigirla: un contenedor de otro emisor no la traera y tiene que seguir abriendose
+ * igual.
  *
  * ⚠️ **Y es Layer 1, no `derived/`.** Lo que viaja es la transcripcion de un informe que
  * firmo una persona. Pero la EXTRACCION puede haber usado un backend con LLM y el contrato
  * del emisor no registra cual: por eso cada pieza trae su `confidence` y su `agent`, y este
  * visor los ENSENA en vez de presentar el dato como si fuera cierto sin mas.
  */
+
+import { ESQUEMA_CLINICO, ESQUEMA_CLINICO_ANTERIOR } from './Identificadores';
 
 export interface Pieza {
   readonly fdi: string;
@@ -98,11 +100,17 @@ export const escapa = (x: unknown): string => String(x ?? '')
   .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
-/** Adapts both generations, retaining evidence for each value and alternative. */
-export function leeClinico(raw: unknown): CapaClinica {
+/**
+ * Adapts both generations, retaining evidence for each value and alternative.
+ *
+ * `canonico` lleva el nombre del esquema al de la 0.4 según la versión del contenedor: es
+ * `UosLoader.canonico`. Va como parámetro y sin defecto para que quien llame no pueda olvidar
+ * que el mismo nombre vale o no vale según quién lo declare.
+ */
+export function leeClinico(raw: unknown, canonico: (ident: string) => string): CapaClinica {
   const doc = objeto(raw);
-  if (!['ash-clinical/1.0', 'ash-clinical/2.0',
-        'histora-clinical/1.0', 'histora-clinical/2.0'].includes(String(doc['schema']))) {
+  const esquema = canonico(String(doc['schema']));
+  if (esquema !== ESQUEMA_CLINICO && esquema !== ESQUEMA_CLINICO_ANTERIOR) {
     throw new Error(`Esquema clínico no soportado: ${String(doc['schema'])}`);
   }
   const teeth = new Map<string, Pieza>();

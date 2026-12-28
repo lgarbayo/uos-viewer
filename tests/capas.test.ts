@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { clasificaCapa, type DescriptorGS } from '../src/app/Capas';
+import { PERFIL_APARIENCIA } from '../src/uos/Identificadores';
 import { NodeFileReader } from '../src/uos/NodeReader';
 import { UosLoader } from '../src/uos/UosLoader';
 
 const CORE = process.env.UOS_CORE ?? '';
-
-/** Los perfiles de gaussianas que este formato emite hoy. */
-const PERFILES = ['ash-twin/1.0', 'ash-twin-ajustado/1.0', 'ash-gs-apariencia/1.0'];
 
 /**
  * El fallo que este test guarda: elegir un asset por un `media_type` inventado.
@@ -25,15 +24,14 @@ describe.skipIf(!CORE)('las capas del campo se eligen por su SIDECAR', () => {
       expect(a.media_type, `${a.id} usa un media_type de PLY que no existe`).not.toBe(
         'application/x-ply',
       );
-      const d = await uos.sidecar<{ profile?: string; measured?: boolean }>(a);
-      // ⚠️ El perfil se COMPRUEBA contra una lista, no contra uno solo: un contenedor
-      // trae hoy densidad medida (`ash-twin/1.0`), su ajuste (`ash-twin-ajustado/1.0`) y
-      // apariencia entrenada (`ash-gs-apariencia/1.0`), y las tres son legítimas. Lo que
-      // no puede pasar es que una capa no declare ninguno: sus columnas se llaman igual
-      // que las del 3DGS de facto y significan otra cosa.
+      const d = await uos.sidecar<DescriptorGS>(a);
+      // ⚠️ El perfil tiene que ser uno de los que el visor sabe leer: densidad medida, su
+      // ajuste o apariencia entrenada, con el nombre que tuvieran en esa versión. Lo que no
+      // puede pasar es que una capa no declare ninguno: sus columnas se llaman igual que las
+      // del 3DGS de facto y significan otra cosa.
       expect(
-        PERFILES, `${a.id} declara el perfil desconocido \`${d?.profile}\``,
-      ).toContain(d?.profile);
+        clasificaCapa(d!, uos.canonico), `${a.id} declara el perfil desconocido \`${d?.profile}\``,
+      ).not.toBeNull();
       // `measured` es lo que separa una capa medida de una de apariencia, y el panel lo
       // enseña: si no viajara, el visor tendría que adivinarlo.
       expect(typeof d?.measured).toBe('boolean');
@@ -64,7 +62,7 @@ describe.skipIf(!CORE)('la apariencia declara el codigo FDI por gaussiana', () =
         }>(a),
       })),
     );
-    const ap = conPerfil.find((x) => x.d?.profile === 'ash-gs-apariencia/1.0');
+    const ap = conPerfil.find((x) => x.d?.profile && uos.canonico(x.d.profile) === PERFIL_APARIENCIA);
     expect(ap, 'el contenedor no trae capa de apariencia').toBeTruthy();
 
     const region = ap!.d?.columns?.find((c) => c.name === 'region_id');

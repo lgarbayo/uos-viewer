@@ -2,9 +2,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import { Ficha } from '../src/app/ui/Ficha';
 import { FichaClinica } from '../src/app/ui/FichaClinica';
 import { ProveedorIdioma, type Idioma } from '../src/app/ui/idioma';
 import { fichaDe, type ColorCorona, type Pieza } from '../src/uos/Clinico';
+import type { InferenciaClinica } from '../src/uos/Inferencia';
 
 /**
  * `FichaClinica` es la presentación de `fichaDe` en React, en dos idiomas. Lo que guardan
@@ -92,5 +94,32 @@ describe('FichaClinica en inglés', () => {
     const html = ficha('en', 18, undefined, false);
     expect(html).toContain('the report does not mention this tooth');
     expect(html).toContain('the segmentation did not find it');
+  });
+});
+
+describe('lo que propuso un modelo, en la ficha de la pieza', () => {
+  const inferida = (extra: Partial<InferenciaClinica> = {}): InferenciaClinica => ({
+    id: 'asset.clinical_inferred_000', capa: 3, modelo: 'lector', pesos: null,
+    fuentes: ['asset.doc_000'], sinResolver: false, medidas: [],
+    piezas: new Map([['26', pieza({ n_canals: 4 })]]), ...extra,
+  });
+  const pinta = (inferencias: InferenciaClinica[], piezas = new Map([['26', pieza({ n_roots: 3 })]])) =>
+    renderToStaticMarkup(createElement(ProveedorIdioma, { value: 'es' }, createElement(Ficha, {
+      hayEtiquetas: true, seleccion: { tipo: 'pieza', fdi: 26 }, piezas, inferencias,
+      segmentador: 'x', capa: 3, frontera: null, margen: null, alCerrar: () => {},
+    })));
+
+  it('va en su propio bloque, con su Capa, su modelo y su fuente, después de lo transcrito', () => {
+    const html = pinta([inferida()]);
+    const [informe, modelo] = html.split('class="inferida"');
+    expect(texto(informe!)).toContain('raíces 3');
+    expect(texto(informe!)).not.toContain('conductos');
+    expect(texto(`<${modelo}`)).toMatch(/Capa 3 lo propuso un modelo.*conductos 4.*modelo lector · sale de asset\.doc_000/);
+  });
+
+  it('dice cuándo no se sabe de qué documento sale, y no toca las demás piezas', () => {
+    expect(texto(pinta([inferida({ sinResolver: true, fuentes: [] })])))
+      .toContain('el emisor no identifica de qué documento sale');
+    expect(pinta([inferida({ piezas: new Map([['11', pieza()]]) })])).not.toContain('inferida');
   });
 });

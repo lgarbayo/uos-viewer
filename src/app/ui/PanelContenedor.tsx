@@ -11,7 +11,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Asset } from '../../uos/Manifest';
 import { esProvisional } from '../../uos/Manifest';
 import type { UosLoader } from '../../uos/UosLoader';
-import type { Caso, FidelidadAsset } from '../Caso';
+import type { Lectura } from '../../uos/Identificadores';
+import type { Caso, FidelidadAsset, Formato } from '../Caso';
 import { construye3mf, regenera, type ProgresoRegenera, type Regenerado } from '../Regenera';
 import type { Segmentacion } from '../Segmentacion';
 import { baja } from './descargas';
@@ -22,6 +23,15 @@ import { useTemporal } from './useTemporal';
 const Diag = ({ children }: { children: ReactNode }) => <span lang="es">{children}</span>;
 
 const es = {
+  formato: 'Formato',
+  lectura: {
+    propia: 'la versión que conoce este visor',
+    anterior: 'una versión anterior a la que conoce este visor',
+    posterior: 'una versión posterior a la que conoce este visor: lo que haya añadido no se enseña',
+  } satisfies Record<Lectura, string>,
+  extensiones: 'extensiones:',
+  extensionNoLeida: 'no se lee',
+  traducidos: 'nombres antiguos, leídos con su nombre de hoy:',
   fidelidad: 'Fidelidad y procedencia',
   fidelidadNota: 'Declaraciones del emisor; no certifican aptitud clínica. Desconocido significa que no hay evidencia suficiente.',
   fidelidadFila: (a: FidelidadAsset) => <><b>{a.id}</b> · origen {a.origen} · fuentes {a.fuentes} · historia{' '}
@@ -95,6 +105,15 @@ const es = {
 const TEXTOS: Record<Idioma, typeof es> = {
   es,
   en: {
+    formato: 'Format',
+    lectura: {
+      propia: 'the version this viewer knows',
+      anterior: 'an earlier version than the one this viewer knows',
+      posterior: 'a later version than the one this viewer knows: whatever it added is not shown',
+    },
+    extensiones: 'extensions:',
+    extensionNoLeida: 'not read',
+    traducidos: 'old names, read under their current name:',
     fidelidad: 'Fidelity and provenance',
     fidelidadNota: 'Emitter declarations; they do not certify clinical fitness. Unknown means there is not enough evidence.',
     fidelidadFila: (a) => <><b>{a.id}</b> · origin {a.origen} · sources {a.fuentes} · history{' '}
@@ -172,6 +191,7 @@ export function PanelContenedor({ caso }: { caso: Caso }) {
   const fuera = uos.porPrioridad.filter((a) => a.external).length;
   return (
     <div className="filas">
+      <BloqueFormato formato={caso.formato} />
       {fidelidad && (
         <div className="bloque">
           <h3>{t.fidelidad}</h3>
@@ -233,6 +253,33 @@ export function PanelContenedor({ caso }: { caso: Caso }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Qué versión del formato declara el contenedor, qué extensiones trae y qué nombres antiguos
+ * se han traducido.
+ *
+ * ⚠️ El spec lo pide: un lector que abre una 0.3 con los nombres de la 0.4 tiene que decir
+ * cuáles tradujo, y uno que no entiende una extensión tiene que decir que se la deja.
+ */
+function BloqueFormato({ formato: f }: { formato: Formato }) {
+  const t = TEXTOS[useIdioma()];
+  return (
+    <div className="bloque formato">
+      <h3>{t.formato} · <span className="n">UOS {f.version}</span> · {t.lectura[f.lectura]}</h3>
+      {f.extensiones.length > 0 && (
+        <p className="nota">{t.extensiones} {f.extensiones.map((e, i) => (
+          <span key={e.nombre}>{i > 0 && ' · '}<code>{e.nombre}</code> {e.version}
+            {!e.leida && <> <span className="sinver">{t.extensionNoLeida}</span></>}</span>
+        ))}</p>
+      )}
+      {f.traducciones.length > 0 && (
+        <p className="nota">{t.traducidos} {f.traducciones.map(([viejo, nuevo], i) => (
+          <span key={viejo}>{i > 0 && ' · '}{viejo} → <code>{nuevo}</code></span>
+        ))}</p>
+      )}
     </div>
   );
 }

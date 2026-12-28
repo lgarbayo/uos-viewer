@@ -2,7 +2,7 @@
  * La regeneración del visor, contra la salida del pipeline en Python.
  *
  * ⚠️ **Es el único test que puede decir si la reversibilidad es de verdad.** El manifiesto
- * afirma —extensión `ash_reversible/1.0`— que de `asset.scene` más `asset.apariencia` sale
+ * afirma —extensión `uos_reversible/1.0`— que de `asset.scene` más `asset.apariencia` sale
  * una malla coloreada. El visor ahora la calcula, pero «calcula algo» y «calcula lo mismo»
  * son cosas distintas: la mezcla es una media ponderada sobre 32 vecinas con caída
  * gaussiana, y cualquier discrepancia en el orden de los vecinos, en las convenciones de
