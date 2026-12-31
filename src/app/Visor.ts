@@ -230,19 +230,20 @@ export interface ResultadoCapas {
 async function cortesDe(uos: UosLoader, campo: Asset, { columnas }: CampoPly): Promise<Cortes | null> {
   // Sin descriptor, z: es donde DICOM pone la altura del paciente, y un CBCT dental se corta en axial.
   const normal = new Vector3(0, 0, 1);
-  let alturas: readonly number[] = [];
+  let enteras = false;
   try {
-    const volumen = uos.de('volume')[0];
-    const d = volumen && await uos.sidecar<DescriptorVolumen>(volumen);
-    alturas = d?.slice_positions_mm ?? [];
-    const alCampo = d?.orientation && coloca(uos.manifiesto, volumen!.frame, campo.frame);
-    if (alCampo) normal.fromArray(d.orientation[2]!).transformDirection(alCampo.matriz);
+    const volumenes = uos.de('volume');
+    const d = await Promise.all(volumenes.map((v) => uos.sidecar<DescriptorVolumen>(v)));
+    // Con dos CBCT no consta de cuál sale el campo: sólo se calla si no le faltan a ninguno.
+    enteras = d.length > 0 && d.every((x) => mideCortes(x?.slice_positions_mm ?? [])?.incompleto === false);
+    const alCampo = d[0]?.orientation && coloca(uos.manifiesto, volumenes[0]!.frame, campo.frame);
+    if (alCampo) normal.fromArray(d[0]!.orientation[2]!).transformDirection(alCampo.matriz);
   } catch {
     // De un descriptor o una registración que no se pueden leer avisa quien los necesita.
   }
   const [x, y, z] = normal.toArray().map(Math.abs) as [number, number, number];
   const cortes = mideCortes(columnas[x > y && x > z ? 'x' : y > z ? 'y' : 'z'] ?? []);
-  return cortes && { ...cortes, incompleto: cortes.incompleto && mideCortes(alturas)?.incompleto !== false };
+  return cortes && { ...cortes, incompleto: cortes.incompleto && !enteras };
 }
 
 /** Se lanza cuando el visor se desmontó con una carga en vuelo. No es un fallo del `.uos`. */
