@@ -127,6 +127,22 @@ describe('lo que falta', () => {
     expect(h).not.toContain('<a ');
   });
 
+  it('con dos diagnósticos, el hueco dice de cuál es, y el dato también', async () => {
+    const certeza = (item: number) => dato('diagnosis_certainty', { value: 'confirmed', target: { item } });
+    const falta = (...targets: object[]) => [hueco(['diagnosis_certainty'], 'https://x.org', { action: 'block', targets })];
+    const h = await panel({ entries: [certeza(1)], notices: falta({ item: 2 }) });
+    expect(texto(h)).toContain('Certeza del diagnóstico : □ en blanco n.º 2 Lo pide');
+    // En el dato, una sola vez: delante de su valor, tenga sitio o no.
+    expect(renglon(h, 'Certeza del diagnóstico')).toMatch(/^Certeza del diagnóstico n\.º 1 confirmado dentista/);
+    expect(renglon(await conDatos([dato('diagnosis_certainty', { value: 'confirmed', target: { tooth: '16', item: 2 } })]),
+      'Certeza del diagnóstico')).toMatch(/^Certeza del diagnóstico n\.º 2 confirmado 16 dentista/);
+    // Dos huecos del mismo diente son dos, y van con su diente.
+    expect(texto(await panel({ entries: [], notices: falta({ tooth: '16' }, { tooth: '16', item: 2 }) })))
+      .toContain('□ en blanco 16 · n.º 1; 16 · n.º 2 Lo pide');
+    // Con uno solo no hace falta.
+    expect(texto(await panel({ entries: [], notices: falta({ item: 1 }) }))).toContain('□ en blanco Lo pide');
+  });
+
   it('si se calculó para otro envío, lo dice', async () => {
     const t = texto(await panel({}, 'es', (d) => ({ ...d, destino: 'treatment' })));
     expect(t).toMatch(/El caso se envía para: tratamiento Lo que falta se calculó para otro envío\. .*segunda opinión/);

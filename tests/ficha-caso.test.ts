@@ -66,6 +66,24 @@ describe('lo que dice la ficha', () => {
     expect((await aceptada(fichaSintetica({ notices: [] }))).huecos).toEqual([]);
   });
 
+  it('con dos diagnósticos, cada dato y cada hueco dicen de cuál son. Con uno, el número sobra', async () => {
+    const numeros = async (entries: object[], ...targets: object[]) => {
+      const f = await aceptada(fichaSintetica({ entries,
+        notices: [hueco(['diagnosis_certainty'], 'https://x.org', { targets })] }));
+      return [f.datos.map((d) => d.target.item), f.huecos[0]!.targets.map((l) => l.item)];
+    };
+    const certeza = (target: object) => dato('diagnosis_certainty', { value: 'confirmed', target });
+    const tabaco = dato('tobacco', { value: 'never' });
+    // El primero puede venir sin número. Lo que no se repite no lo lleva nunca.
+    expect(await numeros([certeza({}), tabaco], { item: 2 })).toEqual([[1, undefined], [2]]);
+    expect(await numeros([certeza({ item: 2 }), tabaco], {}, { tooth: '16' })).toEqual([[2, undefined], [1, 1]]);
+    expect(await numeros([certeza({ item: 1 }), tabaco], { item: 1 })).toEqual([[undefined, undefined], [undefined]]);
+    // Que haya dos fármacos del hueso no numera el único diagnóstico, ni el hueso que falta en la 16.
+    const farmaco = dato('bone_drug', { value: 'algo', reviewed: true, target: { item: 2 } });
+    const hueso = dato('bone_loss_percent', { value: 30, unit: '%', target: { tooth: '16' } });
+    expect(await numeros([certeza({}), farmaco, hueso], { item: 1 })).toEqual([[undefined, 2, undefined], [undefined]]);
+  });
+
   it('la ficha inventada cumple la norma: ni un reparo', async () => {
     const uos = await abre(soloFicha(fichaSintetica()));
     const f = (await leeFicha(uos)) as Aceptada;

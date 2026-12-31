@@ -95,7 +95,7 @@ export interface Lugar {
   readonly lesion?: number;
   /** El id de su asset, o el número de una imagen que no está en el caso. Ver `SIN_DECLARAR`. */
   readonly image?: string;
-  /** Cuál es, de un campo que se repite. Sin número es la primera. */
+  /** Cuál es, de un campo que se repite. Sólo si hay más de una: con un medicamento, el número sobra. */
   readonly item?: number;
 }
 
@@ -475,6 +475,26 @@ function datosDe(entradas: readonly Entrada[], ficheros: ReadonlyMap<string, str
   });
 }
 
+/**
+ * Deja el número sólo donde dice algo. Con dos diagnósticos, la certeza que consta y la que falta dicen de
+ * cuál son, también la del primero, que en el fichero puede venir sin número. Con uno, «n.º 1» sobra.
+ */
+function numera(datos: readonly Dato[], huecos: readonly Hueco[]): { datos: Dato[]; huecos: Hueco[] } {
+  // Un campo y sus detalles empiezan por la misma palabra: `diagnosis`, `diagnosis_certainty`.
+  const familia = (field: string): string => field.split('_')[0]!;
+  const repetido = (h: Hueco): string => h.fields.find((f) => campoDe(f)?.repite) ?? '';
+  const varios = new Set([...datos.map((d) => ({ field: d.field, item: d.target.item })),
+    ...huecos.flatMap((h) => h.targets.map((l) => ({ field: repetido(h), item: l.item })))]
+    .filter(({ item = 1 }) => item > 1).map(({ field }) => familia(field)));
+  const pon = (field: string, l: Lugar): Lugar => {
+    if (!campoDe(field)?.repite) return l;
+    const { item = 1, ...sitio } = l;
+    return varios.has(familia(field)) ? { ...sitio, item } : sitio;
+  };
+  return { datos: datos.map((d) => ({ ...d, target: pon(d.field, d.target) })),
+    huecos: huecos.map((h) => ({ ...h, targets: h.targets.map((l) => pon(repetido(h), l)) })) };
+}
+
 // ── Abrirla ────────────────────────────────────────────────────────────────────────────
 
 /** La ficha del contenedor, o `null` si no trae ninguna. No lanza: lo que falle va en `rechazo`. */
@@ -531,10 +551,10 @@ export async function leeFicha(uos: UosLoader): Promise<FichaLeida | null> {
     visita,
     rechazo: null,
     destino: fichero.purpose ?? null,
-    huecos: (fichero.notices ?? []).map(({ targets, values, note, ...n }) => ({ ...n,
-      targets: (targets ?? []).map((l) => lugarDe(l, ficheros)), values: values ?? [],
-      ...(note != null ? { note } : {}) })),
-    datos: datosDe(suyas.filter((e) => e.author !== 'model'), ficheros, m.phi_state === 'identified'),
+    ...numera(datosDe(suyas.filter((e) => e.author !== 'model'), ficheros, m.phi_state === 'identified'),
+      (fichero.notices ?? []).map(({ targets, values, note, ...n }) => ({ ...n,
+        targets: (targets ?? []).map((l) => lugarDe(l, ficheros)), values: values ?? [],
+        ...(note != null ? { note } : {}) }))),
     personales: entradas.length - suyas.length,
     deModelo: suyas.filter((e) => e.author === 'model').length,
   };
