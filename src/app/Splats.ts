@@ -23,9 +23,9 @@
  */
 
 import {
-  AdditiveBlending,
   CustomBlending,
   OneFactor,
+  OneMinusSrcAlphaFactor,
   OneMinusSrcColorFactor,
   ZeroFactor,
   type Matrix4,
@@ -152,11 +152,14 @@ const TAMANO_POR_COBERTURA = 2;
 const EXPONENTE_COMPENSACION = 1.4;
 
 /**
- * Cómo se compone el campo de DENSIDAD sobre el fondo. Las dos son conmutativas, y por eso
- * ninguna necesita ordenar: es la decisión de siempre, en sus dos lecturas físicas.
+ * Cómo se compone una capa de DENSIDAD sobre lo que haya detrás. En las tres da igual el orden de sus
+ * gaussianas, y por eso ninguna necesita ordenar: es la decisión de siempre, en sus lecturas físicas.
  *
  * - `emision`, sobre fondo oscuro: cada gaussiana SUMA luz (`dst + src`). Es el campo visto
  *   como algo que brilla en proporción a su densidad.
+ * - `velo`, sobre fondo oscuro: cada gaussiana TAPA un poco lo que hay detrás con su tono
+ *   (`dst · (1 − α) + tono · α`). Es emisión con absorción, y no necesita orden porque el tono es el
+ *   mismo en toda la capa. Donde se acumulan tiende a su tono; sumando, a blanco.
  * - `absorcion`, sobre fondo claro: cada gaussiana MULTIPLICA lo que hay detrás por
  *   `1 − src` (`dst · (1 − src)`). Es Beer-Lambert en forma de producto —la transmitancia
  *   de un rayo que atraviesa el campo—, que es justo lo que hace una radiografía. Sumar luz
@@ -164,21 +167,22 @@ const EXPONENTE_COMPENSACION = 1.4;
  *
  * ⚠️ El tono de cada modo es FALSO COLOR igual que antes: no significa tejido.
  */
-export type Composicion = 'emision' | 'absorcion';
+export type Composicion = 'emision' | 'velo' | 'absorcion';
+
+/** Por cuánto se multiplica lo que pone cada gaussiana y lo que ya había. */
+const MEZCLA = {
+  emision: [OneFactor, OneFactor],
+  velo: [OneFactor, OneMinusSrcAlphaFactor],
+  absorcion: [ZeroFactor, OneMinusSrcColorFactor],
+} as const;
 
 function aplicaComposicion(m: ShaderMaterial, modo: Composicion): void {
-  if (modo === 'emision') {
-    m.blending = AdditiveBlending;
-  } else {
-    m.blending = CustomBlending;
-    m.blendSrc = ZeroFactor;
-    m.blendDst = OneMinusSrcColorFactor;
-    // ⚠️ El ALFA del lienzo se conserva. Sin esto el mismo factor se aplica al alfa
-    // (`dstA · (1 − srcA)` con `srcA = 1`), el lienzo queda transparente justo donde hay
-    // hueso y se ve la página a través: el hueso salía como contornos blancos.
-    m.blendSrcAlpha = ZeroFactor;
-    m.blendDstAlpha = OneFactor;
-  }
+  m.blending = CustomBlending;
+  [m.blendSrc, m.blendDst] = MEZCLA[modo];
+  // ⚠️ El ALFA del lienzo se conserva. Si se mezclara como el color, al absorber el lienzo quedaría
+  // transparente justo donde hay hueso y se vería la página a través.
+  m.blendSrcAlpha = ZeroFactor;
+  m.blendDstAlpha = OneFactor;
   m.needsUpdate = true;
 }
 
@@ -217,7 +221,8 @@ const FRAGMENT = /* glsl */ `
     vec2 d = gl_PointCoord - vec2(0.5);
     float r2 = dot(d, d) * 4.0;
     if (r2 > 1.0) discard;
-    gl_FragColor = vec4(tono * vAlfa * exp(-2.5 * r2), 1.0);
+    float alfa = vAlfa * exp(-2.5 * r2);
+    gl_FragColor = vec4(tono * alfa, alfa);
   }
 `;
 
@@ -452,9 +457,7 @@ export class Splats {
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
         transparent: true,
-        // Aditivo: es como se compone un campo de densidad, y de paso hace que el orden
-        // de dibujado no importe. Sin escribir depth, porque un splat no ocluye.
-        blending: AdditiveBlending,
+        // Sin escribir depth: un splat de densidad no ocluye. Cómo se mezcla, en `Composicion`.
         depthWrite: false,
       }),
     );
@@ -466,8 +469,9 @@ export class Splats {
       puntos.matrix.copy(matriz);
     }
     // Antes que la apariencia: así los splats de las coronas, que sí ocluyen, se componen
-    // ENCIMA del campo translúcido en vez de quedar lavados por él.
-    puntos.renderOrder = -1;
+    // ENCIMA del campo translúcido en vez de quedar lavados por él. Y cada capa después de la
+    // anterior: las raíces van sobre el hueso, y un velo no da lo mismo delante que detrás de otra capa.
+    puntos.renderOrder = -1 + this.capas.length / 1000;
     puntos.visible = false;
     puntos.frustumCulled = false;
     this.scene.add(puntos);
