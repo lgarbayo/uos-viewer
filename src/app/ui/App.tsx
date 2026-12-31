@@ -34,6 +34,7 @@ import { Modal } from './Modal';
 import { Odontograma } from './Odontograma';
 import { PanelClinico } from './PanelClinico';
 import { PanelContenedor } from './PanelContenedor';
+import { PanelFichaCaso } from './PanelFichaCaso';
 import { Relacion } from './Relacion';
 import { useAviso } from './useAviso';
 import { useTema } from './useTema';
@@ -52,6 +53,7 @@ const es = {
   tamano: (k: string) => `tamaño de splat ×${k}`,
   tituloContenedor: 'Contenedor · assets, registraciones y reparos',
   tituloClinico: (schema: string | null) => schema ? `Clínico · ${schema}` : 'Clínico',
+  tituloFicha: 'Ficha del caso',
 };
 
 const TEXTOS: Record<Idioma, typeof es> = {
@@ -64,6 +66,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     tamano: (k) => `splat size ×${k}`,
     tituloContenedor: 'Container · assets, registrations and issues',
     tituloClinico: (schema) => schema ? `Clinical · ${schema}` : 'Clinical',
+    tituloFicha: 'Dental record',
   },
 };
 
@@ -294,6 +297,14 @@ export function App() {
       {abierto && modal.id === 'clinico' && (
         <Modal titulo={t.tituloClinico(abierto.clinico?.schema ?? null) + deCual} alCerrar={() => setModal(null)}>
           <PanelClinico clinico={abierto.clinico} inferencias={abierto.inferencias} />
+        </Modal>
+      )}
+      {abierto && modal.id === 'ficha' && abierto.ficha && (
+        // Si la ficha es de otra visita, la fecha de ésta en el título sería mentira: lo dice el panel.
+        <Modal titulo={t.tituloFicha + (abierto.ficha.visita === abierto.visita?.id ? deCual : '')}
+          alCerrar={() => setModal(null)}>
+          <PanelFichaCaso ficha={abierto.ficha} manifiesto={abierto.manifiesto}
+            visita={abierto.visita?.id ?? null} />
         </Modal>
       )}
 

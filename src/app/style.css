@@ -672,3 +672,78 @@ button.guardar.malo { color: var(--grave); border-color: var(--grave); }
   padding-left: .5rem; border-left: 2px solid var(--aviso); }
 .diente .marcas .recorte, .leyenda .recorte { color: var(--aviso); font-weight: 700;
   margin-left: .15rem; }
+
+/* --- ficha del caso ------------------------------------------------------ */
+/* La tercera esquina sólo está si el caso trae ficha, y entonces «Qué se ve» baja para hacerle sitio. */
+.dock.ar3 { top: 10.2rem; right: .9rem; }
+#lados:not(.dos) .columna:has(.ar3) .procedencia { top: 13.1rem;
+  max-height: calc(100vh - var(--alto-carta, 7rem) - 14.3rem); }
+/* En una pantalla estrecha la tarjeta del diente llega hasta las esquinas: con tres, le taparían la ✕. */
+@media (max-width: 640px) { #lados:not(.dos) .columna:has(.ar3) .tarjeta {
+  max-height: calc(100vh - var(--alto-carta, 7rem) - 13.9rem); } }
+/* Con dos visitas las esquinas van en fila. Una más no siempre cabe, y sin esto quedaría fuera. */
+.dos .cabecera nav:has(.de-ficha) { flex-wrap: wrap; justify-content: flex-end; }
+
+.ficha-caso h3, .ficha-caso h4 { margin: 1.4em 0 .5em; font-weight: 400; font-size: .8em;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--tenue); }
+.ficha-caso h4 { margin-top: 1.8em; padding-bottom: .35em; border-bottom: 1px solid var(--linea-viva);
+  color: var(--acento); }
+.datos-ficha + h5, .ficha-caso h5, .de-la-ficha h5 { margin: .9em 0 0; font-size: .87em; font-weight: 700; }
+.ficha-caso p { margin: .5em 0; }
+.ficha-caso .destino { margin-top: 0; font-size: 1.1em; }
+
+/* Lo que falta. La palabra del título dice la gravedad, y el filete sólo la acompaña. */
+.falta { display: grid; gap: 1em 1.6em; align-items: start; margin: 1em 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25em), 1fr)); }
+.huecos { padding: .1em 0 .1em .8em; border-left: 3px solid var(--linea-viva); }
+.huecos.block { border-color: var(--grave); }
+.huecos.block h3 { color: var(--grave); }
+.huecos.warn { border-color: var(--aviso); }
+.huecos.warn h3 { color: var(--aviso); }
+.huecos.unchecked { border-left-style: dashed; }
+.huecos h3 { margin: 0; }
+.huecos li { font-size: .9em; line-height: 1.55; }
+.fuentes { display: block; }
+.sitios { color: var(--tenue); }
+.sitios details { display: inline; }
+.sitios summary { display: inline; cursor: pointer; text-decoration: underline dotted; }
+
+/*
+ * Los cuatro estados y el blanco. ⚠️ El borde y el signo cambian a la vez que el color: quien no
+ * distinga los colores tiene que ver igual que «no lo tiene» y «en blanco» no son lo mismo.
+ */
+.estado-dato { display: inline-block; padding: 0 .45em; border: 1px solid var(--linea-viva);
+  border-radius: 3px; color: var(--texto); }
+.estado-dato i { font-style: normal; font-weight: 700; }
+.estado-dato.absent { background: var(--linea); }
+.estado-dato.unknown { border-color: var(--aviso);
+  background: color-mix(in srgb, var(--aviso) 16%, transparent); }
+.estado-dato.not_asked { border: 1px dotted var(--aviso); }
+.estado-dato.blank { border-style: dashed; color: var(--tenue); }
+.leyenda-estados { display: flex; flex-wrap: wrap; gap: .4em 1.6em; }
+.leyenda-estados li { padding: 0; border: 0; }
+
+/* Un renglón por campo. A lo ancho, en columnas; en la tarjeta del diente y en el móvil, apilado. */
+.datos-ficha { container-type: inline-size; font-size: .93em; }
+.datos-ficha > li { display: grid; gap: 0 1.2em; padding: .35em 0; }
+.datos-ficha .tanda { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.2em; }
+.datos-ficha ul { min-width: 0; }
+.datos-ficha ul li { padding: .1em 0; border: 0; overflow-wrap: anywhere; }
+.campo-ficha { color: var(--tenue); overflow-wrap: anywhere; }
+.valor { white-space: pre-wrap; }
+.quien { color: var(--tenue); font-size: .85em; line-height: 1.75; }
+@container (min-width: 40em) {
+  .datos-ficha > li { grid-template-columns: minmax(0, 3fr) minmax(0, 8fr); }
+  .datos-ficha .tanda { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); }
+}
+.pega { display: block; color: var(--grave); }
+.sin-revisar { display: inline-block; }
+.sin-revisar summary, .blancos summary, .de-la-ficha summary { cursor: pointer; }
+.sin-revisar summary { color: var(--aviso); }
+.blancos { margin: .5em 0; font-size: .87em; line-height: 1.7; color: var(--tenue); }
+
+/* En la tarjeta del diente, con su filete: ni es el informe ni lo propuso un modelo. */
+.de-la-ficha { margin: .6rem 0; padding: .1rem 0 .1rem .55rem; border-left: 2px solid var(--acento); }
+.de-la-ficha .nota { margin: .15rem 0; }
+.dos .de-la-ficha { margin: 0; }
+.dos .tarjeta.con-ficha { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }

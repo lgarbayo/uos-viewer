@@ -1,0 +1,315 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+
+import type { Caso } from '../src/app/Caso';
+import { Ficha } from '../src/app/ui/Ficha';
+import { ProveedorIdioma, type Idioma } from '../src/app/ui/idioma';
+import { EsquinaFicha, PanelFichaCaso } from '../src/app/ui/PanelFichaCaso';
+import { CAMPOS, leeFicha, type FichaLeida } from '../src/uos/FichaCaso';
+import type { InferenciaClinica } from '../src/uos/Inferencia';
+import type { Manifiesto } from '../src/uos/Manifest';
+import { BlobReader } from '../src/uos/Reader';
+import { UosLoader } from '../src/uos/UosLoader';
+import type { DescripcionUos } from './sintetico/contenedor';
+import { CONVENIOS_DEL_SPEC, dato, fichaSintetica, hueco, soloFicha } from './sintetico/ficha';
+
+/**
+ * Lo que se LEE de la ficha del caso. Lo que guardan estos tests: que un hueco no se lea como un «no»,
+ * que lo de una persona, lo del informe y lo de un modelo no se mezclen, y que nada del fichero llegue
+ * a la página como HTML.
+ */
+
+interface Leida { ficha: FichaLeida; manifiesto: Manifiesto }
+type Cambios = Parameters<typeof fichaSintetica>[0];
+async function lee(cambios: Cambios, cambia?: (d: DescripcionUos) => DescripcionUos): Promise<Leida> {
+  const uos = await UosLoader.abrir(new BlobReader(new Blob(
+    [await soloFicha(fichaSintetica(cambios), cambia) as BlobPart])));
+  return { ficha: (await leeFicha(uos))!, manifiesto: uos.manifiesto };
+}
+const html = (que: Parameters<typeof createElement>[0], props: object, idioma: Idioma): string =>
+  renderToStaticMarkup(createElement(ProveedorIdioma, { value: idioma }, createElement(que, props)));
+/** El texto que se lee, sin etiquetas. */
+const texto = (h: string): string => h.replace(/<[^>]+>/g, ' ').replaceAll('&lt;', '<').replaceAll('&gt;', '>')
+  .replaceAll('&quot;', '"').replaceAll('&amp;', '&').replace(/\s+/g, ' ').trim();
+
+const panel = async (cambios: Cambios, idioma: Idioma = 'es', cambia?: (d: DescripcionUos) => DescripcionUos) =>
+  html(PanelFichaCaso as never, { ...await lee(cambios, cambia), visita: 'v1' }, idioma);
+/** El panel de una ficha que sólo lleva esas entradas. */
+const conDatos = (entries: object[], idioma?: Idioma) => panel({ entries, notices: [] }, idioma);
+/** El renglón de un campo. */
+const renglon = (h: string, nombre: string): string =>
+  texto(h.split('<li><span class="campo-ficha">').find((r) => texto(r.split('</span>')[0]!) === nombre) ?? '');
+
+describe('los cuatro estados y el blanco', () => {
+  const ENTRADAS = [dato('sex', { value: 'female' }), dato('pain', { status: 'absent' }),
+    dato('hba1c', { status: 'unknown' }), dato('diabetes', { status: 'not_asked' })];
+
+  it.each([['es', 'no lo tiene', 'no se sabe', 'no se preguntó', 'en blanco'],
+    ['en', 'none', 'not known', 'not asked', 'blank']] as const)(
+    'se distinguen por el signo, la palabra y el borde, y no sólo por el color (%s)', async (idioma, ...palabras) => {
+      const h = await conDatos(ENTRADAS, idioma);
+      const leyenda = h.split('class="leyenda-estados nota">')[1]!.split('</ul>')[0]!;
+      const marcas = [...leyenda.matchAll(/class="estado-dato (\w+)"[^>]*><i aria-hidden="true">(.)<\/i> ([^<]+)</g)];
+      expect(marcas.map(([, clase, , palabra]) => [clase, palabra])).toEqual(
+        ['absent', 'unknown', 'not_asked', 'blank'].map((clase, i) => [clase, palabras[i]]));
+      expect(new Set(marcas.map((m) => m[2])).size).toBe(4);
+    });
+
+  it('cada dato lleva el suyo', async () => {
+    const h = await conDatos(ENTRADAS);
+    expect(renglon(h, 'Sexo')).toContain('mujer dentista · 15 ene 2026');
+    expect(renglon(h, 'Dolor')).toContain('∅ No le duele');
+    expect(renglon(h, 'HbA1c, el azúcar medio en sangre')).toContain('? no se sabe');
+    expect(renglon(h, 'Diabetes')).toContain('… no se preguntó');
+  });
+
+  it('lo que nadie ha contestado se dice en blanco, y no como que no lo hay', async () => {
+    const h = await conDatos([dato('diabetes', { status: 'not_asked' })]);
+    const [, salud = ''] = /<h4>Salud<\/h4>(.*?)<\/section>/s.exec(h) ?? [];
+    expect(texto(salud)).toMatch(/□ en blanco \d+ preguntas más .*Alergia: a qué/);
+    expect(renglon(h, 'Alergia: a qué')).toBe('');
+    expect(texto(h)).toMatch(/□ en blanco Nadie ha contestado a nada de: La visita · Hábitos · Dientes/);
+  });
+
+  it('«no lo tiene» se dice con la frase de cada campo', async () => {
+    expect(renglon(await conDatos([dato('allergy', { status: 'absent' })]), 'Alergia: a qué'))
+      .toContain('∅ Ninguna alergia conocida');
+    expect(renglon(await conDatos([dato('pain', { status: 'absent' })], 'en'), 'Pain')).toContain('∅ no ');
+  });
+});
+
+describe('lo que falta', () => {
+  it('primero lo que bloquea, luego lo que avisa y al final lo que no se pudo comprobar', async () => {
+    const h = await panel({});
+    const listas = h.split('<div class="huecos ').slice(1).map((x) =>
+      [x.split('"')[0], x.split('</ul>')[0]!.match(/<li>/g)?.length]);
+    expect(listas).toEqual([['block', 3], ['warn', 3], ['unchecked', 1]]);
+    const t = texto(h);
+    expect(t).toMatch(/^El caso se envía para: segunda opinión Bloquea · 3/);
+    // Con a qué diente se refiere, y sin repetir los seis puntos de cada uno.
+    expect(t).toContain('Sondaje : □ en blanco 17 15 14 (los seis puntos) Lo pide: NHS South West');
+    expect(t).toContain('Cuándo empezó el problema o Desde cuándo le duele :');
+    expect(t).toContain('Diabetes : … no se preguntó');
+    expect(t).toMatch(/Fármaco que afecta al hueso de la mandíbula : no consta, y de eso depende si hace falta: Vía del/);
+  });
+
+  it('es una propuesta sin revisar, y encuentra huecos y no errores. También si está vacía', async () => {
+    for (const notices of [undefined, []]) {
+      const t = texto(await panel(notices ? { notices } : {}));
+      expect(t).toContain('Esta lista es una propuesta, y ningún dentista la ha revisado todavía. Encuentra huecos, no errores');
+    }
+    expect(texto(await panel({ notices: [] }))).toContain('no apuntó que falte nada para ese envío');
+    expect(texto(await panel({ notices: [], purpose: undefined }))).toContain('no se sabe si falta algo');
+    expect(texto(await panel({}, 'en'))).toContain('no dentist has reviewed it yet. It finds gaps, not mistakes');
+  });
+
+  it('dice de qué encargo, qué opción falta y qué datos no llevan su fecha', async () => {
+    const F = 'https://example.org/norma';
+    const h = await panel({ notices: [
+      hueco(['delivery_date'], F, { targets: [{ order: 2 }] }),
+      hueco(['enclosure'], F, { action: 'block', values: ['lower_arch|bite'], targets: [{ order: 1 }] }),
+      hueco(['observed'], F, { values: ['inr', 'hba1c'] }),
+      hueco(['inr'], F, { state: 'outdated' }),
+      hueco(['pain'], F, { state: 'unchecked' }),
+      hueco([], F, { state: 'unusual', note: 'Algo que el catálogo no trae.' }),
+      hueco(['campo_de_mañana'], F)] });
+    const t = texto(h);
+    expect(t).toContain('Fecha de entrega : □ en blanco encargo 2');
+    expect(t).toContain('Qué se adjunta : falta arcada de abajo o mordida encargo 1');
+    expect(t).toContain('no lo llevan: INR; HbA1c, el azúcar medio en sangre');
+    expect(t).toContain('INR : consta, pero es antiguo');
+    expect(t).toContain('Dolor : no consta Lo pide');
+    expect(t).toContain('Algo que el catálogo no trae.');
+    expect(t).toContain('campo_de_mañana : □ en blanco');
+    // La dirección se nombra. No es un enlace: de esta página no se sale.
+    expect(t).toContain(`Lo pide: ${F}`);
+    expect(h).not.toContain('<a ');
+  });
+
+  it('si se calculó para otro envío, lo dice', async () => {
+    const t = texto(await panel({}, 'es', (d) => ({ ...d, destino: 'treatment' })));
+    expect(t).toMatch(/El caso se envía para: tratamiento Lo que falta se calculó para otro envío\. .*segunda opinión/);
+    expect(texto(await panel({}))).not.toContain('otro envío');
+  });
+});
+
+describe('lo que escribió una persona se pinta como texto', () => {
+  const MALO = '<img src=x onerror=alert(1)><b>hola</b>';
+
+  it('nunca como HTML, venga donde venga', async () => {
+    const h = await panel({ entries: [dato('visit_reason', { value: MALO, reviewed: true }),
+      dato(MALO, { value: MALO, reviewed: true }),
+      dato('mobility', { value: '2', scale: MALO, reviewed: true, target: { tooth: '16' } })],
+    notices: [hueco([MALO], `https://x.org/${'<b>'}`, { note: MALO, values: [MALO] })] });
+    expect(h).not.toMatch(/<img|<b>hola|onerror=alert\(1\)>[^&]/);
+    expect(h).toContain('&lt;img src=x onerror=alert(1)&gt;&lt;b&gt;hola&lt;/b&gt;');
+    expect(renglon(h, 'Motivo de la visita, con palabras del paciente')).toContain(MALO);
+  });
+
+  it('el que nadie ha revisado sale plegado, y avisa de que puede nombrar a alguien', async () => {
+    const h = await conDatos([dato('visit_reason', { value: 'texto revisado', reviewed: true }),
+      dato('symptoms', { value: 'texto sin revisar', reviewed: false })]);
+    expect(h).toContain('<details class="sin-revisar"><summary>Sin revisar: puede nombrar a alguien</summary>'
+      + '<bdi class="valor">texto sin revisar</bdi></details>');
+    expect(h.match(/texto sin revisar/g)).toHaveLength(1);
+    expect(h.match(/sin-revisar/g)).toHaveLength(1);
+    expect(h).not.toMatch(/<details[^>]* open/);
+  });
+
+  it('un campo que no conoce sale con su nombre tal cual', async () => {
+    const h = await conDatos([dato('campo_de_mañana', { value: 3 })]);
+    expect(h).toContain('<h4>Campos que este visor no conoce</h4>');
+    expect(renglon(h, 'campo_de_mañana')).toContain('3 este visor no conoce el campo dentista · 15 ene 2026');
+  });
+});
+
+describe('cómo se dice un dato', () => {
+  it('con su sitio, su unidad y su signo, y junto lo que es la misma respuesta', async () => {
+    const h = await panel({});
+    expect(renglon(h, 'Estado de la pieza')).toContain(
+      'presente 17 16 15 14 13 12 11 21 22 23 24 25 26 27 ausente 18 28 copiado por el programa');
+    // El margen de la encía sin su signo no dice nada: +2 es retirada y -1, crecida.
+    expect(renglon(h, 'Margen de la encía, positivo si está retirada')).toContain(
+      '+2 mm 16 (mesiovestibular, distovestibular) +3 mm 16 (vestibular) -1 mm 16 (lingual)');
+    expect(renglon(h, 'Caries')).toContain('∅ Sin caries toda la boca');
+    // Cada dosis dice de qué medicamento es.
+    expect(renglon(h, 'Dosis')).toContain('n.º 1 10 mg al día n.º 2 ? no se sabe');
+    expect(renglon(h, 'Movilidad de la pieza')).toContain('2 · Miller 16');
+  });
+
+  it('cada respuesta dice quién la puso y cuándo, aunque sea del mismo campo', async () => {
+    const h = await conDatos([dato('inr', { value: 2.4 }), dato('allergy', { status: 'absent' }),
+      dato('tooth_status', { value: 'present', target: { tooth: '16' } }),
+      dato('tooth_status', { value: 'present', target: { tooth: '15' }, author: 'hygienist', observed: '2025-11-03' }),
+      dato('tooth_status', { value: 'present', target: { tooth: '14' }, author: undefined, observed: undefined })]);
+    expect(renglon(h, 'Estado de la pieza')).toMatch(
+      /presente 16 dentista · 15 ene 2026 presente 15 higienista · 3 nov 2025 presente 14 no dice quién · sin fecha/);
+  });
+
+  it('una nota sin su escala no enseña el número, y dice por qué', async () => {
+    const h = await conDatos([dato('mobility', { value: '3', target: { tooth: '16' } })]);
+    expect(renglon(h, 'Movilidad de la pieza')).toMatch(/^Movilidad de la pieza no se enseña 16 es una nota y no dice su escala/);
+    expect(h).not.toContain('class="valor">3');
+  });
+
+  it('en inglés, la aclaración de la tabla va detrás del nombre', async () => {
+    const margen = dato('gingival_margin', { value: 2, unit: 'mm', target: { tooth: '16', site: 'B' } });
+    expect(texto(await conDatos([margen], 'en'))).toContain(
+      'Gum margin to the cement-enamel junction · positive when the gum has receded +2 mm 16 (buccal)');
+  });
+
+  it('cada encargo va por separado', async () => {
+    const h = await conDatos([dato('work_type', { value: 'crown', target: { order: 1 } }),
+      dato('work_type', { value: 'bridge', target: { order: 2 } })]);
+    expect(texto(h)).toMatch(/encargo 1 Tipo de trabajo corona .* encargo 2 Tipo de trabajo puente/);
+  });
+
+  it('todos los campos, los grupos y las opciones tienen nombre en los dos idiomas', async () => {
+    const [es, en] = [texto(await conDatos([])), texto(await conDatos([], 'en'))];
+    for (const grupo of new Set([...CAMPOS.values()].map((c) => c.grupo).filter(Boolean))) {
+      if (![...CAMPOS.values()].some((c) => c.grupo === grupo && !['attribute', 'manifest'].includes(c.tipo))) continue;
+      expect(en).toContain(grupo);
+      expect(es).not.toContain(grupo);
+    }
+    for (const [field, c] of CAMPOS) {
+      expect([c.es, c.en, ...Object.values(c.opciones ?? {})].every((x) => /\S/.test(x)), field).toBe(true);
+    }
+    const h = await conDatos([dato('image_kind', { value: 'cbct', target: { image: '1' } }),
+      dato('cardiovascular_risk', { value: 'anything' })], 'en');
+    expect(texto(h)).toContain('CBCT');
+  });
+});
+
+describe('una ficha que no es de fiar', () => {
+  it('dice por qué y no enseña ni un dato suyo', async () => {
+    const { ficha, manifiesto } = await lee({ conventions: { ...CONVENIOS_DEL_SPEC, overjet: 'al revés' } });
+    const pinta = (idioma: Idioma) => texto(html(PanelFichaCaso as never, { ficha, manifiesto, visita: 'v1' }, idioma));
+    expect(pinta('es')).toMatch(/^No se enseña ningún dato de esta ficha No lleva el texto exacto de los convenios\. De él depende el signo de la encía/);
+    expect(pinta('en')).toMatch(/^Nothing from this record is shown/);
+    for (const suyo of ['Enalapril', 'mujer', 'segunda opinión', 'Bloquea']) expect(pinta('es')).not.toContain(suyo);
+    expect(texto(html(EsquinaFicha as never, { ficha, puesto: 'ar2' }, 'es'))).toBe('Ficha del caso no se enseña');
+  });
+
+  it('una anotación personal no se enseña, y se avisa', async () => {
+    const h = await conDatos([dato('symptoms', { value: 'secreto', reviewed: true, personal: true }),
+      dato('caries', { value: true, author: 'model', target: { tooth: '16', surface: 'O' } })]);
+    expect(texto(h)).toContain('El fichero trae una anotación personal del clínico, que no debería viajar. No se enseña.');
+    expect(texto(h)).toContain('Un dato lo propuso un modelo.');
+    expect(h).not.toContain('secreto');
+    expect(renglon(h, 'Caries')).toBe('');
+  });
+
+  it('la esquina cuenta lo más grave que hay dentro', async () => {
+    const esquina = async (cambios: Cambios, idioma: Idioma = 'es') =>
+      html(EsquinaFicha as never, { ficha: (await lee(cambios)).ficha, puesto: 'ar3' }, idioma);
+    expect(texto(await esquina({}))).toBe('Ficha del caso 59 datos · 3 huecos bloquean');
+    expect(await esquina({})).toContain('aviso-grave');
+    const avisa = await esquina({ notices: [hueco(['alcohol'], 'https://x.org')], entries: [dato('pain', { value: true })] });
+    expect(texto(avisa)).toBe('Ficha del caso 1 dato · 1 aviso');
+    expect(avisa).not.toContain('aviso-grave');
+    expect(texto(await esquina({ notices: [] }, 'en'))).toBe('Dental record 59 entries');
+  });
+});
+
+describe('la ficha en la tarjeta de un diente', () => {
+  const inferencia: InferenciaClinica = { id: 'asset.clinical_inferred_000', capa: 3, modelo: 'lector', pesos: null,
+    fuentes: ['asset.clinical'], sinResolver: false, medidas: [],
+    piezas: new Map([['16', { fdi: '16', findings: [], n_canals: 4 }]]) } as never;
+  const tarjeta = (leida: Partial<Leida>, fdi: number, extra: object = {}, idioma: Idioma = 'es') => html(Ficha as never, {
+    seleccion: { tipo: 'pieza', fdi }, alCerrar: () => {}, caso: { hayEtiquetas: true, inferencias: [inferencia],
+      piezas: new Map([['16', { fdi: '16', findings: [], n_roots: 3 }]]), segmentadas: [15, 16, 46], segmentador: 'x',
+      etiquetas: null, segmentaciones: [], frontera: null, margen: null, ficha: null, visita: { id: 'v1' },
+      ...leida, ...extra } as unknown as Caso }, idioma);
+
+  it('va en su propio bloque: ni con el informe ni con lo que propuso un modelo', async () => {
+    const h = tarjeta(await lee({}), 16);
+    const [informe, resto] = h.split('<div class="de-la-ficha">');
+    const [ficha, modelo] = resto!.split('class="inferida"');
+    expect(texto(informe!)).toContain('raíces 3');
+    expect(texto(modelo!)).toContain('conductos 4');
+    expect(texto(ficha!)).toMatch(/^Ficha del caso · no es el informe, ni lo propuso un modelo/);
+    expect(texto(ficha!)).toContain('Movilidad de la pieza 2 · Miller dentista · 15 ene 2026');
+    for (const otra of [informe!, modelo!]) expect(texto(otra)).not.toContain('Movilidad');
+    expect(texto(ficha!)).not.toMatch(/raíces 3|conductos/);
+  });
+
+  it('dice lo suyo, lo de su zona aparte, y qué falta de ella', async () => {
+    const t = texto(tarjeta(await lee({}), 15));
+    expect(t).toContain('Estado de la pieza presente');
+    expect(t).toMatch(/Dicho de toda la boca o de su zona: Caries ∅ Sin caries toda la boca .* Revisión rápida de encías 4 · BPE/);
+    expect(t).toContain('Falta de esta pieza: Sondaje : □ en blanco los seis puntos');
+    // Lo de la 16 no es suyo.
+    expect(t).not.toMatch(/Movilidad|amalgama/);
+  });
+
+  it('y lo que se le pide al laboratorio para ella', async () => {
+    const encargo = (order: number, type: string) => dato('work_type', { value: type, target: { order } });
+    const h = tarjeta(await lee({ notices: [], entries: [encargo(1, 'crown'), encargo(2, 'bridge'),
+      dato('shade', { value: 'A2', scale: 'VITA classical', target: { order: 1, tooth: '16' } })] }), 16);
+    expect(texto(h)).toContain('Color: la muestra y su guía A2 · VITA classical encargo 1');
+    expect(texto(h)).toContain('lo demás de su encargo encargo 1 Tipo de trabajo corona');
+    expect(texto(h)).not.toContain('puente');
+  });
+
+  it('que no conste nada de ella no es que esté sana', async () => {
+    const nada = await lee({ entries: [], notices: [] });
+    expect(texto(tarjeta(nada, 46))).toContain('La ficha no dice nada de esta pieza. No quiere decir que esté sana: está en blanco.');
+    expect(texto(tarjeta(await lee({}), 16))).toContain('Lo que no sale aquí no consta de esta pieza. No quiere decir que esté sana.');
+    expect(texto(tarjeta(nada, 46, {}, 'en'))).toContain('That does not mean it is healthy: it is blank.');
+  });
+
+  it('sin ficha queda como estaba, y una rechazada o de otra visita no enseña nada', async () => {
+    expect(tarjeta({}, 16)).not.toMatch(/de-la-ficha|con-ficha|Ficha del caso/);
+    const mala = texto(tarjeta(await lee({ conventions: {} }), 16));
+    expect(mala).toContain('La ficha no se enseña.');
+    const leida = await lee({});
+    const visits = [{ id: 'v1', date: '2026-01-15' }, { id: 'v2', date: '2026-12-10' }];
+    const otra = texto(tarjeta({ ...leida, manifiesto: { ...leida.manifiesto, visits } }, 16, { visita: visits[1] }));
+    expect(otra).toContain('La ficha que trae el contenedor es de otra visita.');
+    for (const t of [mala, otra]) expect(t).not.toMatch(/Movilidad|Sondaje/);
+    // Y en su panel, de cuál es.
+    expect(texto(html(PanelFichaCaso as never, { ...leida, manifiesto: { ...leida.manifiesto, visits }, visita: 'v2' }, 'es')))
+      .toMatch(/^Esta ficha es de otra visita: 15 ene 2026\./);
+  });
+});
