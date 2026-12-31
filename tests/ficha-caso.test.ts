@@ -1,10 +1,10 @@
 import { Box3 } from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { abreCaso } from '../src/app/Caso';
 import type { Visor } from '../src/app/Visor';
 import {
-  deLaPieza, leeFicha, reparosDeFicha, sextanteDe, type Dato, type FichaLeida,
+  deLaPieza, esDeOtraVisita, leeFicha, reparosDeFicha, sextanteDe, type Dato, type FichaLeida,
 } from '../src/uos/FichaCaso';
 import { BlobReader } from '../src/uos/Reader';
 import { UosLoader } from '../src/uos/UosLoader';
@@ -126,6 +126,16 @@ describe('una ficha que no es de fiar no enseña ni un dato', () => {
     await rechaza(leeFicha(await abre(bytes)) as Promise<FichaLeida>, 'huella');
   });
 
+  describe('por http', () => {
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('no se puede comprobar, que no es lo mismo que haber cambiado', async () => {
+      const uos = await abre(soloFicha(fichaSintetica()));
+      vi.stubGlobal('crypto', {});
+      await rechaza(leeFicha(uos) as Promise<FichaLeida>, 'sinComprobar', expect.stringContaining('en https'));
+    });
+  });
+
   it('si el contenedor dice que la trae y no está', async () => {
     const uos = await abre(soloFicha('', (d) => ({ ...d, assets: [] })));
     expect(await leeFicha(uos)).toEqual({ visita: null, rechazo: { motivo: 'falta', detalle: '' } });
@@ -201,8 +211,21 @@ describe('lo que incumple un dato se dice, y los demás se siguen leyendo', () =
     expect(await pegas(dato('birth_year', { status: 'absent' }))).toEqual(['valor']);
     expect(await pegas(dato('bite_file', { status: 'absent', target: { order: 1 } }))).toEqual(['valor']);
     expect(await pegas(dato('pain', { value: false }))).toEqual(['valor']);
-    // Sin valor sí puede hablar de algo más ancho: «no se sondó» es de toda la boca.
-    expect(await pegas(dato('probing_depth', { status: 'not_asked' }))).toEqual([]);
+  });
+
+  it('sin valor puede hablar de algo más ancho, y no de cualquier sitio', async () => {
+    const en = (field: string, target: object, status = 'absent') => pegas(dato(field, { status, target }));
+    // «No se sondó» puede ser de toda la boca, de una arcada, de un sextante o de un diente.
+    for (const sitio of [{}, { arch: 'upper' }, { sextant: 'upper_right' }, { tooth: '16' }, { tooth: '16', site: 'B' }]) {
+      expect(await en('probing_depth', sitio, 'not_asked'), JSON.stringify(sitio)).toEqual([]);
+    }
+    expect(await en('shade', { order: 1, arch: 'upper' })).toEqual([]);
+    // La diabetes no es de un diente, un sondaje no es de una cara, y un encargo no tiene arcada.
+    for (const [campo, sitio] of [['diabetes', { tooth: '16' }], ['probing_depth', { tooth: '16', surface: 'O' }],
+      ['gum_screening', { tooth: '16' }], ['bridge_joined', { order: 1, arch: 'upper' }], ['pain', { item: 2 }]] as const) {
+      expect(await en(campo, sitio), campo).toEqual(['valor']);
+      expect(await en(campo, sitio, 'not_asked'), campo).toEqual(['valor']);
+    }
   });
 
   it('la unidad, el año y los números que no caben', async () => {
@@ -258,7 +281,10 @@ describe('lo que puede nombrar a alguien', () => {
     expect(await plegado(dato('sex', { value: 'Juan Pérez' }))).toBe(true);
     expect(await plegado(movilidad('Juan Pérez'))).toBe(true);
     expect(await plegado(dato('inr', { value: 2, unit: 'Juan Pérez' }))).toBe(true);
-    // Un número, una fecha o una opción de la lista no pueden nombrar a nadie.
+    expect(await plegado(dato('tobacco_quit', { value: 'Juan Pérez' }))).toBe(true);
+    expect(await plegado(dato('sex', { value: '2026-02-31' }))).toBe(true);
+    // Un número, una fecha, exista o no, o una opción de la lista no pueden nombrar a nadie.
+    expect(await plegado(dato('tobacco_quit', { value: '2026-02-31' }))).toBe(false);
     expect(await plegado(movilidad('Miller'))).toBe(false);
     expect(await plegado(dato('sex', { value: 'female' }))).toBe(false);
     expect(await plegado(dato('inr', { value: 2 }))).toBe(false);
@@ -334,6 +360,16 @@ describe('lo que la ficha dice de un diente', () => {
       'upper_right', 'upper_right', 'upper_front', 'upper_front', 'upper_left', 'lower_left', 'lower_front',
       'lower_front', 'lower_right', 'upper_right', 'upper_front', 'lower_left', 'lower_right']);
   });
+});
+
+it('la ficha es de una visita, y en las demás del contenedor es de otra', async () => {
+  const f = await lee(fichaSintetica());
+  const con = (...ids: string[]) => ({ visits: ids.map((id) => ({ id, date: '2026' })) }) as never;
+  expect(esDeOtraVisita(f, con('v1', 'v2'), 'v2')).toBe(true);
+  expect(esDeOtraVisita(f, con('v1', 'v2'), 'v1')).toBe(false);
+  // Con una sola no hay con cuál confundirla, y si el fichero falta no se sabe de cuál era.
+  expect(esDeOtraVisita(f, con('v3'), 'v3')).toBe(false);
+  expect(esDeOtraVisita({ visita: null, rechazo: { motivo: 'falta', detalle: '' } }, con('v1', 'v2'), 'v2')).toBe(false);
 });
 
 describe('los reparos del contenedor', () => {

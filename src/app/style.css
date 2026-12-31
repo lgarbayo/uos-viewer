@@ -697,9 +697,9 @@ button.guardar.malo { color: var(--grave); border-color: var(--grave); }
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 25em), 1fr)); }
 .huecos { padding: .1em 0 .1em .8em; border-left: 3px solid var(--linea-viva); }
 .huecos.block { border-color: var(--grave); }
-.huecos.block h3 { color: var(--grave); }
+.huecos.block h3, .clase.block { color: var(--grave); }
 .huecos.warn { border-color: var(--aviso); }
-.huecos.warn h3 { color: var(--aviso); }
+.huecos.warn h3, .clase.warn { color: var(--aviso); }
 .huecos.unchecked { border-left-style: dashed; }
 .huecos h3 { margin: 0; }
 .huecos li { font-size: .9em; line-height: 1.55; }

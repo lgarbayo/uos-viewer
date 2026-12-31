@@ -186,8 +186,12 @@
   "cbct_voxel": {"grupo":"Kept in the manifest","tipo":"manifest","niveles":["case"],"es":"Tamaño de vóxel del CBCT","en":"CBCT voxel"}
  },
  "notas": {
+  "Pregnancy or breastfeeding is asked right before the exposure.": "Embarazo o lactancia: se pregunta justo antes de la prueba.",
   "Veneer on a molar: check the tooth.": "Carilla en un molar: conviene comprobar la pieza.",
-  "Inlay on a front tooth: check the tooth.": "Incrustación en un diente de delante: conviene comprobar la pieza."
+  "Inlay on a front tooth: check the tooth.": "Incrustación en un diente de delante: conviene comprobar la pieza.",
+  "What is specific to this work is not checked yet, only what every order needs.": "Lo propio de este trabajo no se comprueba todavía, solo lo común a todos.",
+  "Ethics committee opinion, when a medical device is being tested.": "Dictamen del comité de ética, si se prueba un producto sanitario.",
+  "Data protection impact assessment.": "Evaluación de impacto en protección de datos."
  },
  "fuentes": {
   "https://www.boe.es/buscar/act.php?id=BOE-A-2002-22188": "Ley 41/2002 (España)",

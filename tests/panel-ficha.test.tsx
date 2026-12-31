@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Caso } from '../src/app/Caso';
 import { Ficha } from '../src/app/ui/Ficha';
@@ -143,6 +143,13 @@ describe('lo que falta', () => {
     expect(texto(await panel({ entries: [], notices: falta({ item: 1 }) }))).toContain('□ en blanco Lo pide');
   });
 
+  it('una frase que no es de un campo sale en español, también la de un recordatorio', async () => {
+    const h = await panel({ notices: [hueco(['request_type'], 'https://x.org', { state: 'unchecked',
+      note: 'Pregnancy or breastfeeding is asked right before the exposure.' })] });
+    expect(texto(h)).toMatch(/: no consta\. Embarazo o lactancia: se pregunta justo antes de la prueba\. Lo pide/);
+    expect(h).not.toContain('Pregnancy');
+  });
+
   it('para qué se envía lo dice sólo el contenedor. Si calla, el de la ficha no vale en su lugar', async () => {
     const calla = (cambios: Cambios, idioma?: Idioma) => panel(cambios, idioma, (d) => ({ ...d, destino: undefined }));
     expect(texto(await calla({}))).toMatch(
@@ -226,6 +233,25 @@ describe('cómo se dice un dato', () => {
       /presente 16 dentista · 15 ene 2026 presente 15 higienista · 3 nov 2025 presente 14 no dice quién · sin fecha/);
   });
 
+  it('del diente entero y de una cara suya se dicen los dos', async () => {
+    const caries = (target: object) => dato('caries', { status: 'absent', target: { tooth: '16', ...target } });
+    const h = await conDatos([caries({}), caries({ surface: 'O' }), dato('caries', { value: true, target: { tooth: '15' } })]);
+    expect(renglon(h, 'Caries')).toContain('∅ Sin caries 16 (el diente entero, cara oclusal) sí 15');
+  });
+
+  it('una fecha que no existe sale tal cual y marcada, y no como otra', async () => {
+    const h = await conDatos([dato('image_date', { value: '2026-02-31', target: { image: '1' } })]);
+    expect(renglon(h, 'Fecha de la imagen')).toMatch(/ 2026-02-31 el formato no admite esta respuesta aquí/);
+    expect(h).not.toMatch(/mar 2026|sin-revisar/);
+    expect(renglon(await conDatos([dato('image_date', { value: '2026-02-28', target: { image: '1' } })]),
+      'Fecha de la imagen')).toContain('28 feb 2026');
+  });
+
+  it('un «no lo tiene» que no va ahí se marca, como un valor', async () => {
+    const h = await conDatos([dato('diabetes', { status: 'absent', target: { tooth: '16' } })]);
+    expect(renglon(h, 'Diabetes')).toMatch(/∅ .* 16 el formato no admite esta respuesta aquí/);
+  });
+
   it('una nota sin su escala no enseña el número, y dice por qué', async () => {
     const h = await conDatos([dato('mobility', { value: '3', target: { tooth: '16' } })]);
     expect(renglon(h, 'Movilidad de la pieza')).toMatch(/^Movilidad de la pieza no se enseña 16 es una nota y no dice su escala/);
@@ -267,7 +293,24 @@ describe('una ficha que no es de fiar', () => {
     expect(pinta('es')).toMatch(/^No se enseña ningún dato de esta ficha No lleva el texto exacto de los convenios\. De él depende el signo de la encía/);
     expect(pinta('en')).toMatch(/^Nothing from this record is shown/);
     for (const suyo of ['Enalapril', 'mujer', 'segunda opinión', 'Bloquea']) expect(pinta('es')).not.toContain(suyo);
-    expect(texto(html(EsquinaFicha as never, { ficha, puesto: 'ar2' }, 'es'))).toBe('Ficha del caso no se enseña');
+    expect(texto(html(EsquinaFicha as never, { ficha, manifiesto, visita: 'v1', puesto: 'ar2' }, 'es')))
+      .toBe('Ficha del caso no se enseña');
+    expect(pinta('es')).toContain('Pide a quien te lo envió que lo vuelva a exportar.');
+  });
+
+  describe('por http', () => {
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('dice que no la ha podido comprobar, y no que haya cambiado', async () => {
+      const uos = await UosLoader.abrir(new BlobReader(new Blob([await soloFicha(fichaSintetica()) as BlobPart])));
+      vi.stubGlobal('crypto', {});
+      const leida = { ficha: await leeFicha(uos), manifiesto: uos.manifiesto, visita: 'v1' };
+      const es = texto(html(PanelFichaCaso as never, leida, 'es'));
+      expect(es).toMatch(/^No se enseña ningún dato de esta ficha No se ha podido comprobar que el fichero sea el/);
+      expect(es).toContain('Abre el visor por https');
+      expect(es).not.toMatch(/ha cambiado|estropeado|vuelva a exportar|Enalapril/);
+      expect(texto(html(PanelFichaCaso as never, leida, 'en'))).toContain('Open the viewer over https');
+    });
   });
 
   it('una anotación personal no se enseña, y se avisa', async () => {
@@ -281,13 +324,24 @@ describe('una ficha que no es de fiar', () => {
 
   it('la esquina cuenta lo más grave que hay dentro', async () => {
     const esquina = async (cambios: Cambios, idioma: Idioma = 'es') =>
-      html(EsquinaFicha as never, { ficha: (await lee(cambios)).ficha, puesto: 'ar3' }, idioma);
+      html(EsquinaFicha as never, { ...await lee(cambios), visita: 'v1', puesto: 'ar3' }, idioma);
     expect(texto(await esquina({}))).toBe('Ficha del caso 59 datos · 3 huecos bloquean');
     expect(await esquina({})).toContain('aviso-grave');
     const avisa = await esquina({ notices: [hueco(['alcohol'], 'https://x.org')], entries: [dato('pain', { value: true })] });
     expect(texto(avisa)).toBe('Ficha del caso 1 dato · 1 aviso');
     expect(avisa).not.toContain('aviso-grave');
     expect(texto(await esquina({ notices: [] }, 'en'))).toBe('Dental record 59 entries');
+  });
+
+  it('y en la otra visita dice que es de otra, sin contar lo que no es suyo', async () => {
+    const { ficha, manifiesto } = await lee({});
+    const visits = [{ id: 'v1', date: '2026-01-15' }, { id: 'v2', date: '2026-12-10' }];
+    const esquina = (visita: string, idioma: Idioma = 'es') => html(EsquinaFicha as never,
+      { ficha, manifiesto: { ...manifiesto, visits }, visita, puesto: 'ar3' }, idioma);
+    expect(texto(esquina('v1'))).toBe('Ficha del caso 59 datos · 3 huecos bloquean');
+    expect(texto(esquina('v2'))).toBe('Ficha del caso de otra visita');
+    expect(texto(esquina('v2', 'en'))).toBe('Dental record of another visit');
+    expect(esquina('v2')).not.toContain('aviso-grave');
   });
 });
 
@@ -317,9 +371,21 @@ describe('la ficha en la tarjeta de un diente', () => {
     const t = texto(tarjeta(await lee({}), 15));
     expect(t).toContain('Estado de la pieza presente');
     expect(t).toMatch(/Dicho de toda la boca o de su zona: Caries ∅ Sin caries toda la boca .* Revisión rápida de encías 4 · BPE/);
-    expect(t).toContain('Falta de esta pieza: Sondaje : □ en blanco los seis puntos');
+    expect(t).toContain('Falta de esta pieza: Bloquea · Sondaje : □ en blanco los seis puntos');
     // Lo de la 16 no es suyo.
     expect(t).not.toMatch(/Movilidad|amalgama/);
+  });
+
+  it('de lo que falta dice si bloquea o sólo avisa, y que es una propuesta', async () => {
+    const F = 'https://x.org';
+    const leida = await lee({ entries: [], notices: [hueco(['mobility'], F, { targets: [{ tooth: '16' }] }),
+      hueco(['furcation'], F, { state: 'unchecked', targets: [{ tooth: '16' }] }),
+      hueco(['tooth_status'], F, { action: 'block', targets: [{ tooth: '15' }, { tooth: '16' }] })] });
+    expect(texto(tarjeta(leida, 16))).toMatch(new RegExp('Falta de esta pieza: Bloquea · Estado de la pieza .*'
+      + 'Avisa · Movilidad de la pieza .*Sin comprobar · .*Esta lista es una propuesta, y ningún dentista la ha revisado'));
+    expect(texto(tarjeta(leida, 16, {}, 'en'))).toMatch(/Blocks · State of the tooth .*no dentist has reviewed it yet/);
+    // Sin huecos suyos no hay lista de la que hablar.
+    expect(texto(tarjeta(leida, 14))).not.toMatch(/Falta de esta pieza|propuesta/);
   });
 
   it('y lo que se le pide al laboratorio para ella', async () => {

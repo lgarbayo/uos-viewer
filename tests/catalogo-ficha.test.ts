@@ -21,7 +21,7 @@ describe('el catálogo sale de las tablas del formato', () => {
     'image_kind,Images,image,code,,,,1,Tipo,Kind of `image`,cbct: CBCT | other: otra,,,1,a',
     'consent_scope,The visit,case,manifest,,,,,Consentimiento,`subject.consent.scope`,,,,,a');
   tabla('reglas.csv', 'purposes,action,fields,es,en', 'treatment,warn,,Mira esto,Look at this',
-    'treatment,remind,,No viaja,Does not travel', 'treatment,block,mobility,,');
+    'treatment,remind,,Se pregunta justo antes,Ask right before', 'treatment,block,mobility,,');
   tabla('fuentes.csv', 'key,name,law,url', 'a,Una ley,España,https://a.es', 'b,Una guía,,https://b.es');
 
   it('con sus nombres, sus opciones y sus escalas, y sin lo que habla a quien la rellena', () => {
@@ -35,8 +35,8 @@ describe('el catálogo sale de las tablas del formato', () => {
         repite: true, identifica: true, opciones: { cbct: 'CBCT', other: 'otra' } },
       consent_scope: { grupo: 'The visit', tipo: 'manifest', niveles: ['case'], es: 'Consentimiento', en: 'Consent scope' },
     });
-    // Un recordatorio es para quien envía el caso, y no viaja.
-    expect(notas).toEqual({ 'Look at this': 'Mira esto' });
+    // Un recordatorio no viaja solo, pero sí en el aviso de que no se pudo saber si tocaba.
+    expect(notas).toEqual({ 'Look at this': 'Mira esto', 'Ask right before': 'Se pregunta justo antes' });
     expect(fuentes).toEqual({ 'https://a.es': 'Una ley (España)', 'https://b.es': 'Una guía' });
   });
 });

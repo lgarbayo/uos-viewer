@@ -56,6 +56,7 @@ const es = {
   entrance: { B: 'entrada vestibular', L: 'entrada lingual', M: 'entrada mesial',
     D: 'entrada distal' } as Record<string, string>,
   seisPuntos: 'los seis puntos',
+  entero: 'el diente entero',
   deMas: (fdi: string) => `el diente de más junto a la ${fdi}`,
   todaLaBoca: 'toda la boca',
   todoElCaso: 'todo el caso',
@@ -104,6 +105,7 @@ export const TEXTOS_FICHA: Record<Idioma, TextosFicha> = {
       mesiobuccal: 'mesiobuccal root', distobuccal: 'distobuccal root', palatal: 'palatal root' },
     entrance: { B: 'buccal entrance', L: 'lingual entrance', M: 'mesial entrance', D: 'distal entrance' },
     seisPuntos: 'all six sites',
+    entero: 'the whole tooth',
     deMas: (fdi) => `the extra tooth next to ${fdi}`,
     todaLaBoca: 'the whole mouth',
     todoElCaso: 'the whole case',
@@ -197,21 +199,25 @@ export function aparteDe(l: Lugar, t: TextosFicha): string {
  * las mismas partes van juntos.
  */
 export function sitiosDe(lugares: readonly Lugar[], t: TextosFicha, dicho: Dicho = {}): string[] {
-  const partes = new Map<string, { lugar: Lugar; puntos: Set<string>; otras: string[] }>();
+  const partes = new Map<string, { lugar: Lugar; puntos: Set<string>; otras: Set<string>; entero: boolean }>();
   for (const l of lugares) {
     const k = JSON.stringify([l.tooth, l.supernumerary, l.sextant, l.arch, l.item, aparteDe(l, t)]);
-    const p = partes.get(k) ?? { lugar: l, puntos: new Set(), otras: [] };
+    const p = partes.get(k) ?? { lugar: l, puntos: new Set(), otras: new Set(), entero: false };
     partes.set(k, p);
     if (l.site) p.puntos.add(l.site);
-    p.otras.push(...[l.surface && nombreEn(t.surface, l.surface), l.root && nombreEn(t.root, l.root),
-      l.entrance && nombreEn(t.entrance, l.entrance)].filter((x) => x !== undefined));
+    if (l.surface) p.otras.add(nombreEn(t.surface, l.surface));
+    if (l.root) p.otras.add(nombreEn(t.root, l.root));
+    if (l.entrance) p.otras.add(nombreEn(t.entrance, l.entrance));
+    p.entero ||= !(l.site || l.surface || l.root || l.entrance);
   }
   const juntos = new Map<string, { zonas: string[]; detalle: string; aparte: string }>();
   const enOrden = [...partes.values()].sort(({ lugar: a }, { lugar: b }) =>
     a.tooth && b.tooth ? enCarta(a.tooth) - enCarta(b.tooth) : 0);
-  for (const { lugar: l, puntos, otras } of enOrden) {
-    const detalle = [...(PUNTOS.every((p) => puntos.has(p)) ? [t.seisPuntos]
-      : PUNTOS.filter((p) => puntos.has(p)).map((p) => t.site[p]!)), ...otras].join(', ');
+  for (const { lugar: l, puntos, otras, entero } of enOrden) {
+    const deParte = [...(PUNTOS.every((p) => puntos.has(p)) ? [t.seisPuntos]
+      : PUNTOS.filter((p) => puntos.has(p)).map((p) => t.site[p]!)), ...otras];
+    // Del diente entero y de una cara: si sólo se dice la cara, lo del diente se pierde.
+    const detalle = [...(entero && deParte.length > 0 ? [t.entero] : []), ...deParte].join(', ');
     const aparte = [!dicho.aparte && aparteDe(l, t), !dicho.item && l.item && t.item(l.item)]
       .filter(Boolean).join(' · ');
     const zona = l.tooth ? l.supernumerary ? t.deMas(l.tooth) : l.tooth === dicho.fdi ? '' : l.tooth

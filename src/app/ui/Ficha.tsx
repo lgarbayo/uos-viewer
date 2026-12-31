@@ -8,14 +8,13 @@
  */
 
 import { avisoDeFrontera, type MetaSegmentacion } from '../../uos/Derivados';
-import { deLaPieza } from '../../uos/FichaCaso';
-import { visitasDe } from '../../uos/Visitas';
+import { deLaPieza, esDeOtraVisita } from '../../uos/FichaCaso';
 import type { Caso } from '../Caso';
 import { margenDePieza, type FronteraPieza } from '../Segmentacion';
 import { DatosFicha, PorEncargo } from './DatosFicha';
 import { FichaClinica, FilasClinicas } from './FichaClinica';
 import { useIdioma, type Idioma } from './idioma';
-import { FraseHueco } from './PanelFichaCaso';
+import { HuecosDePieza } from './PanelFichaCaso';
 
 export type Seleccion =
   | { readonly tipo: 'ninguna' }
@@ -44,7 +43,6 @@ const es = {
   aparte: 'no es el informe, ni lo propuso un modelo',
   deSuZona: 'Dicho de toda la boca o de su zona:',
   deSuEncargo: 'lo demás de su encargo',
-  faltaDeElla: 'Falta de esta pieza:',
   nadaEnLaFicha: 'La ficha no dice nada de esta pieza. No quiere decir que esté sana: está en blanco.',
   loDemas: 'Lo que no sale aquí no consta de esta pieza. No quiere decir que esté sana.',
   fichaRechazada: 'La ficha no se enseña. El porqué está en la esquina «Ficha del caso».',
@@ -75,7 +73,6 @@ const TEXTOS: Record<Idioma, typeof es> = {
     aparte: 'it is not the report, and no model proposed it',
     deSuZona: 'Said of the whole mouth or of its area:',
     deSuEncargo: 'the rest of its order',
-    faltaDeElla: 'Missing about this tooth:',
     nadaEnLaFicha: 'The record says nothing about this tooth. That does not mean it is healthy: it is blank.',
     loDemas: 'Whatever is not here is not on record for this tooth. That does not mean it is healthy.',
     fichaRechazada: 'The record is not shown. The “Dental record” corner says why.',
@@ -159,9 +156,8 @@ export function Ficha({ caso, seleccion, alCerrar }: Props) {
 function DeLaFicha({ caso: { ficha, manifiesto, visita }, fdi }: { caso: Caso; fdi: string }) {
   const t = TEXTOS[useIdioma()];
   if (!ficha) return null;
-  const deOtra = visitasDe(manifiesto).length > 1 && ficha.visita !== visita?.id;
   const titulo = <p className="nota"><b>{t.enLaFicha}</b> · {t.aparte}</p>;
-  if (ficha.rechazo || deOtra) {
+  if (ficha.rechazo || esDeOtraVisita(ficha, manifiesto, visita?.id ?? null)) {
     return <div className="de-la-ficha">{titulo}
       <p className="nota sinver">{ficha.rechazo ? t.fichaRechazada : t.fichaDeOtra}</p></div>;
   }
@@ -177,10 +173,7 @@ function DeLaFicha({ caso: { ficha, manifiesto, visita }, fdi }: { caso: Caso; f
         <details><summary className="nota">{t.deSuEncargo}</summary><PorEncargo datos={deSuEncargo} /></details>
       )}
       {deSuZona.length > 0 && <><p className="nota">{t.deSuZona}</p><DatosFicha datos={deSuZona} /></>}
-      {huecos.length > 0 && <>
-        <p className="nota">{t.faltaDeElla}</p>
-        <ul>{huecos.map((h, i) => <li key={i}><FraseHueco hueco={h} fdi={fdi} /></li>)}</ul>
-      </>}
+      {huecos.length > 0 && <HuecosDePieza huecos={huecos} fdi={fdi} />}
       <p className="nota">{suyo.length + deSuZona.length ? t.loDemas : t.nadaEnLaFicha}</p>
     </div>
   );
