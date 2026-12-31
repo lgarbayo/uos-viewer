@@ -15,7 +15,7 @@ import {
 } from '../../uos/FichaCaso';
 import type { Manifiesto } from '../../uos/Manifest';
 import { visitasDe } from '../../uos/Visitas';
-import { LeyendaEstados, Marca, nombreDe, opcionDe, PorEncargo, Sitios } from './DatosFicha';
+import { LeyendaEstados, Marca, nombreDe, nombreEn, opcionDe, PorEncargo, Sitios } from './DatosFicha';
 import { fecha, useIdioma, type Idioma } from './idioma';
 
 type Clase = 'block' | 'warn' | 'unchecked';
@@ -30,7 +30,8 @@ const es = {
     second_opinion: 'segunda opinión', research: 'investigación',
     model_training: 'entrenamiento de modelos' } as Record<string, string>,
   paraQue: 'El caso se envía para:',
-  noLoDice: 'no lo dice',
+  noLoDice: 'El contenedor no dice para qué se envía.',
+  comprobada: (suyo: string) => `La ficha se comprobó para ${suyo}.`,
   otroDestino: (suyo: string, del: string) => <><b>Lo que falta se calculó para otro envío.</b> La ficha
     se comprobó para {suyo}, y el contenedor dice que se envía para {del}.</>,
   otraVisita: (cual: string) => <>Esta ficha es de otra visita: {cual}.</>,
@@ -83,7 +84,8 @@ const TEXTOS: Record<Idioma, typeof es> = {
     destinos: { treatment: 'treatment', lab_manufacturing: 'manufacturing in the laboratory',
       second_opinion: 'second opinion', research: 'research', model_training: 'model training' },
     paraQue: 'The case is sent for:',
-    noLoDice: 'it does not say',
+    noLoDice: 'The container does not say what it is sent for.',
+    comprobada: (suyo) => `The record was checked for ${suyo}.`,
     otroDestino: (suyo, del) => <><b>What is missing was worked out for another purpose.</b> The record was
       checked for {suyo}, and the container says that it is sent for {del}.</>,
     otraVisita: (cual) => <>This record belongs to another visit: {cual}.</>,
@@ -182,7 +184,8 @@ export function PanelFichaCaso({ ficha: f, manifiesto: m, visita }: Props) {
       {deOtra}
       {f.personales > 0 && <p className="huecos block">{t.personales(f.personales)}</p>}
       {f.deModelo > 0 && <p className="huecos block">{t.deModelo(f.deModelo)}</p>}
-      <LoQueFalta huecos={f.huecos} suyo={f.destino} del={m.purpose_of_use ?? null} />
+      <LoQueFalta huecos={f.huecos} suyo={f.destino}
+        del={typeof m.purpose_of_use === 'string' ? m.purpose_of_use : null} />
       <h3>{t.datos}</h3>
       <LeyendaEstados />
       <Grupos datos={f.datos} />
@@ -190,16 +193,21 @@ export function PanelFichaCaso({ ficha: f, manifiesto: m, visita }: Props) {
   );
 }
 
-/** `suyo` es el destino para el que se comprobó la ficha; `del`, el que declara el contenedor. */
+/**
+ * `suyo` es el destino para el que se comprobó la ficha; `del`, el que declara el contenedor.
+ *
+ * ⚠️ **Para qué se envía lo dice sólo el contenedor.** Si calla, puede ser porque el paciente no ha dado
+ * su permiso para ese uso, y el de la ficha no se puede poner en su lugar.
+ */
 function LoQueFalta({ huecos, suyo, del }: {
   huecos: readonly Hueco[]; suyo: string | null; del: string | null;
 }) {
   const t = TEXTOS[useIdioma()];
-  const destino = del ?? suyo;
-  const dice = (d: string): string => t.destinos[d] ?? d;
+  const dice = (d: string): string => nombreEn(t.destinos, d);
   return (
     <section>
-      <p className="destino">{t.paraQue} <b>{destino ? dice(destino) : t.noLoDice}</b></p>
+      <p className="destino">{del ? <>{t.paraQue} <b>{dice(del)}</b></>
+        : <><b>{t.noLoDice}</b> {suyo && t.comprobada(dice(suyo))}</>}</p>
       {suyo && del && suyo !== del && <p className="huecos warn">{t.otroDestino(dice(suyo), dice(del))}</p>}
       {huecos.length === 0 ? <p>{suyo ? t.nadaFalta : t.sinDestino}</p> : (
         <div className="falta">
@@ -266,7 +274,7 @@ function Grupos({ datos }: { datos: readonly Dato[] }) {
   const t = TEXTOS[idioma];
   const contestados = new Set(datos.map((d) => d.field));
   const conocidos = new Set([...GRUPOS.values()].flat());
-  const nombre = (g: string): string => t.grupos[g] ?? g;
+  const nombre = (g: string): string => nombreEn(t.grupos, g);
   const vacios = [...GRUPOS].filter(([, campos]) => !campos.some((c) => contestados.has(c)));
   const ajenos = datos.filter((d) => !conocidos.has(d.field));
   return (

@@ -128,6 +128,10 @@ export const TEXTOS_FICHA: Record<Idioma, TextosFicha> = {
 
 // ── Los nombres ────────────────────────────────────────────────────────────────────────
 
+/** El nombre de algo que trae el fichero, o ello mismo si no lo tiene. `__proto__` no lo tiene. */
+export const nombreEn = (nombres: Readonly<Record<string, string>>, x: string): string =>
+  Object.hasOwn(nombres, x) ? nombres[x]! : x;
+
 /** El nombre de un campo. ⚠️ Uno que no se conoce sale con el suyo tal cual: no se calla. */
 export const nombreDe = (field: string, idioma: Idioma): string => CAMPOS.get(field)?.[idioma] ?? field;
 
@@ -159,7 +163,7 @@ function enPalabras({ field, value: v, unit, scale }: Dato, idioma: Idioma, t: T
     ? ((CAMPOS.get(field)?.min ?? 0) < 0 && v > 0 ? '+' : '')
       + v.toLocaleString(idioma, { useGrouping: false, maximumFractionDigits: 20 })
     : typeof v === 'string' ? uno(v) : Array.isArray(v) ? v.map(uno).join(', ') : String(v);
-  const unidad = unit === undefined ? '' : unit === '%' ? ' %' : ` ${t.unidades[unit] ?? unit}`;
+  const unidad = unit === undefined ? '' : unit === '%' ? ' %' : ` ${nombreEn(t.unidades, unit)}`;
   return dicho + unidad + (scale === undefined ? '' : ` · ${scale}`);
 }
 
@@ -199,8 +203,8 @@ export function sitiosDe(lugares: readonly Lugar[], t: TextosFicha, dicho: Dicho
     const p = partes.get(k) ?? { lugar: l, puntos: new Set(), otras: [] };
     partes.set(k, p);
     if (l.site) p.puntos.add(l.site);
-    p.otras.push(...[l.surface && (t.surface[l.surface] ?? l.surface), l.root && (t.root[l.root] ?? l.root),
-      l.entrance && (t.entrance[l.entrance] ?? l.entrance)].filter((x) => x !== undefined));
+    p.otras.push(...[l.surface && nombreEn(t.surface, l.surface), l.root && nombreEn(t.root, l.root),
+      l.entrance && nombreEn(t.entrance, l.entrance)].filter((x) => x !== undefined));
   }
   const juntos = new Map<string, { zonas: string[]; detalle: string; aparte: string }>();
   const enOrden = [...partes.values()].sort(({ lugar: a }, { lugar: b }) =>
@@ -211,7 +215,7 @@ export function sitiosDe(lugares: readonly Lugar[], t: TextosFicha, dicho: Dicho
     const aparte = [!dicho.aparte && aparteDe(l, t), !dicho.item && l.item && t.item(l.item)]
       .filter(Boolean).join(' · ');
     const zona = l.tooth ? l.supernumerary ? t.deMas(l.tooth) : l.tooth === dicho.fdi ? '' : l.tooth
-      : l.sextant ? t.sextant[l.sextant] ?? l.sextant : l.arch ? t.arch[l.arch] ?? l.arch : '';
+      : l.sextant ? nombreEn(t.sextant, l.sextant) : l.arch ? nombreEn(t.arch, l.arch) : '';
     // Las piezas se juntan; una arcada o un sextante se dice entero.
     const k = JSON.stringify([detalle, aparte, l.tooth && !l.supernumerary ? '' : zona]);
     const j = juntos.get(k) ?? { zonas: [], detalle, aparte };
@@ -285,7 +289,7 @@ function Quien({ dato: d }: { dato: Dato }) {
   const t = TEXTOS_FICHA[idioma];
   return (
     <span className="quien">
-      {d.author ? t.autores[d.author] ?? d.author : t.sinAutor}
+      {d.author ? nombreEn(t.autores, d.author) : t.sinAutor}
       {/* Lo que copió el programa no lleva fecha: nadie ha leído la del documento. */}
       {(d.observed || d.author !== 'software') && <> · {d.observed ? fecha(idioma, d.observed) : t.sinFecha}</>}
       {d.de !== undefined && <> · {t.saleDe} {d.de === SIN_DECLARAR ? t.documentoAjeno : <code>{d.de}</code>}</>}

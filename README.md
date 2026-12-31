@@ -258,11 +258,13 @@ persona. Si viene, sale una esquina más, «Ficha del caso». Si no, el visor qu
 
 ![La ficha de un caso inventado: para qué se envía, qué le falta y lo que dice](docs/medios/sintetico-ficha.png)
 
-**Arriba, qué falta.** Primero lo que bloquea el envío, luego lo que sólo avisa y al final lo que no se
-pudo comprobar, porque depende de una pregunta que nadie contestó. Cada hueco dice de qué diente o de
-qué encargo es, de cuál de los diagnósticos o de los medicamentos si hay varios, y quién lo pide. La
-lista no es del visor: la calculó el programa que escribió el caso. Es una **propuesta que ningún
-dentista ha revisado**, y encuentra huecos, no errores. El panel lo dice.
+**Arriba, para qué se envía y qué falta.** Para qué se envía lo dice el contenedor. Si calla, el panel lo
+dice y añade para qué se comprobó la ficha, que no es lo mismo. De lo que falta, primero va lo que
+bloquea el envío, luego lo que sólo avisa y al final lo que no se pudo comprobar, porque depende de una
+pregunta que nadie contestó. Cada hueco dice de qué diente o de qué encargo es, de cuál de los
+diagnósticos o de los medicamentos si hay varios, y quién lo pide. La lista no es del visor: la calculó
+el programa que escribió el caso. Es una **propuesta que ningún dentista ha revisado**, y encuentra
+huecos, no errores. El panel lo dice.
 
 **Debajo, los datos por grupos**, cada uno con quién lo puso (dentista, higienista…, nunca un nombre) y
 cuándo. «No tiene alergias» y «nadie se lo preguntó» son lo contrario para quien trata al paciente, así
