@@ -139,6 +139,7 @@ el emisor dice de su modelo, no un nombre del formato.
 
 Al pulsar un diente salen, junto a su ficha, los tres cortes del CBCT que pasan por él: axial,
 coronal y sagital, de 50 × 50 mm. **Son para consultar, no para diagnosticar**, y el panel lo dice.
+En un móvil no caben al lado de la ficha: van encima, y se desplazan con ella.
 
 ![Los tres cortes de una pieza del caso sintético, junto a su ficha](docs/medios/sintetico-cortes.png)
 
