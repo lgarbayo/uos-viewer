@@ -143,6 +143,29 @@ describe('lo que falta', () => {
     expect(texto(await panel({ entries: [], notices: falta({ item: 1 }) }))).toContain('□ en blanco Lo pide');
   });
 
+  it('para qué se envía lo dice sólo el contenedor. Si calla, el de la ficha no vale en su lugar', async () => {
+    const calla = (cambios: Cambios, idioma?: Idioma) => panel(cambios, idioma, (d) => ({ ...d, destino: undefined }));
+    expect(texto(await calla({}))).toMatch(
+      /^El contenedor no dice para qué se envía\. La ficha se comprobó para segunda opinión\. Bloquea/);
+    expect(texto(await calla({}, 'en'))).toMatch(
+      /^The container does not say what it is sent for\. The record was checked for second opinion\. Blocks/);
+    for (const h of [await calla({}), await calla({ purpose: undefined })]) {
+      expect(texto(h)).not.toContain('El caso se envía para');
+      expect(texto(h)).not.toContain('otro envío');
+    }
+    expect(texto(await calla({ purpose: undefined, notices: [] }))).toMatch(
+      /^El contenedor no dice para qué se envía\. La ficha no dice para qué envío se comprobó/);
+  });
+
+  it('un destino que no conoce sale tal cual, y uno que no es un texto no rompe la página', async () => {
+    for (const raro of ['__proto__', 'constructor', 'otro_uso']) {
+      expect(texto(await panel({}, 'es', (d) => ({ ...d, destino: raro })))).toContain(`El caso se envía para: ${raro} `);
+    }
+    expect(texto(await panel({}, 'es', (d) => ({ ...d, destino: { uso: 'x' } as never }))))
+      .toMatch(/^El contenedor no dice para qué se envía/);
+    expect(renglon(await conDatos([dato('inr', { value: 2, unit: '__proto__', reviewed: true })]), 'INR')).toContain('2 __proto__');
+  });
+
   it('si se calculó para otro envío, lo dice', async () => {
     const t = texto(await panel({}, 'es', (d) => ({ ...d, destino: 'treatment' })));
     expect(t).toMatch(/El caso se envía para: tratamiento Lo que falta se calculó para otro envío\. .*segunda opinión/);
