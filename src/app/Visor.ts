@@ -59,10 +59,12 @@ export const TEMA_3D: Record<Tema, {
   readonly borde: number;
   readonly hueso: Composicion;
   readonly tonoHueso: [number, number, number];
+  readonly raiz: Composicion;
   /**
-   * Las raíces del CBCT. En oscuro EMITEN marfil; en claro ABSORBEN casi por igual, con algo
-   * más de azul: salen gris cálido. Falso color, como el del hueso: es densidad medida
-   * separada por un modelo, no esmalte ni dentina.
+   * Las raíces del CBCT. En oscuro son un VELO marfil: sumando luz como el hueso, donde se cruzan
+   * varias salía una mancha blanca. En claro ABSORBEN casi por igual, con algo más de azul: salen gris
+   * cálido. Falso color, como el del hueso: es densidad medida separada por un modelo, no esmalte ni
+   * dentina.
    *
    * ⚠️ **En claro no pueden absorber sobre todo el azul.** Así estaba, y sobre el beige del
    * fondo las raíces salían ámbar —amarillo donde se acumulan, rojizo donde saturan—: el
@@ -80,9 +82,9 @@ export const TEMA_3D: Record<Tema, {
   readonly brilloGris: number;
 }> = {
   oscuro: { centro: 0x16191d, borde: 0x040506, hueso: 'emision', tonoHueso: [0.62, 0.66, 0.70],
-    tonoRaiz: [0.95, 0.88, 0.72], brilloGris: 0.55 },
+    raiz: 'velo', tonoRaiz: [0.95, 0.88, 0.72], brilloGris: 0.55 },
   claro: { centro: 0xf5f0e6, borde: 0xdcd4c3, hueso: 'absorcion', tonoHueso: [0.50, 0.50, 0.48],
-    tonoRaiz: [0.46, 0.48, 0.56], brilloGris: 1.0 },
+    raiz: 'absorcion', tonoRaiz: [0.46, 0.48, 0.56], brilloGris: 1.0 },
 };
 
 /**
@@ -607,7 +609,7 @@ export class Visor {
     const id = `${compuesto.id}#raices`;
     const t = TEMA_3D[this.tema];
     this.splats.añade(id, 'raíces del CBCT', sub, t.tonoRaiz, {
-      matriz: colocacion.matriz, medida: true, ganancia: GANANCIA_RAIZ, composicion: t.hueso,
+      matriz: colocacion.matriz, medida: true, ganancia: GANANCIA_RAIZ, composicion: t.raiz,
       nota: 'densidad medida del CBCT; el corte lo hace un modelo (Capa 3)',
     });
     this.splats.enciende(id, true);
@@ -729,7 +731,7 @@ export class Visor {
     this.escena.ponFondo(t.centro, t.borde);
     this.apariencia.ponBrilloGris(t.brilloGris);
     if (this.huesoId) this.splats.ponComposicion(t.hueso, t.tonoHueso, this.huesoId);
-    if (this.raicesId) this.splats.ponComposicion(t.hueso, t.tonoRaiz, this.raicesId);
+    if (this.raicesId) this.splats.ponComposicion(t.raiz, t.tonoRaiz, this.raicesId);
   }
 
   /** Enciende o apaga la capa de hueso. */
