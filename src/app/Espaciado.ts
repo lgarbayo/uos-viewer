@@ -40,6 +40,8 @@ export interface Espaciado {
    * franja vacía: el hueso salía rayado en horizontal, como una persiana.
    */
   readonly cobertura: number;
+  /** Cuánto sitio le toca a cada gaussiana, en mm³. Sale de contar cuántas hay cerca de otra. */
+  readonly celda: number;
 }
 
 /**
@@ -56,7 +58,7 @@ export interface Espaciado {
  * mismo con más código que mantener.
  */
 export function mideEspaciado(pos: Float32Array, n: number): Espaciado {
-  const nada: Espaciado = { vecino: 0, porEje: [null, null, null], cobertura: 0 };
+  const nada: Espaciado = { vecino: 0, porEje: [null, null, null], cobertura: 0, celda: 0 };
   if (n < 2) return nada;
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -68,13 +70,13 @@ export function mideEspaciado(pos: Float32Array, n: number): Espaciado {
   }
   const diagonal = Math.hypot(maxX - minX, maxY - minY, maxZ - minZ);
   if (!(diagonal > 0)) return nada;
-  // Celda del orden del espaciado esperado para una nube volumétrica. No hace falta
-  // acertar: sólo que caigan unos pocos puntos por celda.
-  const celda = Math.max(diagonal / Math.cbrt(n), 1e-6) * 2;
+  // El lado de las celdas y el radio de la bola en la que se cuentan vecinas. Del orden del
+  // espaciado esperado para una nube volumétrica: sólo hace falta que caigan unos pocos puntos.
+  const radio = Math.max(diagonal / Math.cbrt(n), 1e-6) * 2;
   const clave = (x: number, y: number, z: number): number =>
-    (Math.floor((x - minX) / celda) * 73856093) ^
-    (Math.floor((y - minY) / celda) * 19349663) ^
-    (Math.floor((z - minZ) / celda) * 83492791);
+    (Math.floor((x - minX) / radio) * 73856093) ^
+    (Math.floor((y - minY) / radio) * 19349663) ^
+    (Math.floor((z - minZ) / radio) * 83492791);
 
   const rejilla = new Map<number, number[]>();
   for (let i = 0; i < n; i++) {
@@ -87,17 +89,19 @@ export function mideEspaciado(pos: Float32Array, n: number): Espaciado {
   const m = Math.min(MUESTRA_ESPACIADO, n);
   const paso = n / m;
   const d: number[] = [];
+  const dentro: number[] = [];
   const ejes: [number[], number[], number[]] = [[], [], []];
   const c2 = COSENO_EJE * COSENO_EJE;
   for (let q = 0; q < m; q++) {
     const i = Math.floor(q * paso);
     const x = pos[i * 3]!, y = pos[i * 3 + 1]!, z = pos[i * 3 + 2]!;
     let mejor = Infinity;
+    let cuantas = 1;
     const mejorEje = [Infinity, Infinity, Infinity];
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
         for (let dz = -1; dz <= 1; dz++) {
-          const c = rejilla.get(clave(x + dx * celda, y + dy * celda, z + dz * celda));
+          const c = rejilla.get(clave(x + dx * radio, y + dy * radio, z + dz * radio));
           if (!c) continue;
           for (const j of c) {
             if (j === i) continue;
@@ -107,6 +111,7 @@ export function mideEspaciado(pos: Float32Array, n: number): Espaciado {
             const r = a * a + b * b + e * e;
             if (r === 0) continue;
             if (r < mejor) mejor = r;
+            if (r <= radio * radio) cuantas++;
             // Vecino «en el eje k» si el desplazamiento apunta casi entero a lo largo de k.
             if (a * a >= c2 * r && r < mejorEje[0]!) mejorEje[0] = r;
             if (b * b >= c2 * r && r < mejorEje[1]!) mejorEje[1] = r;
@@ -116,6 +121,7 @@ export function mideEspaciado(pos: Float32Array, n: number): Espaciado {
       }
     }
     if (Number.isFinite(mejor)) d.push(Math.sqrt(mejor));
+    dentro.push(cuantas);
     for (let k = 0; k < 3; k++) {
       if (Number.isFinite(mejorEje[k]!)) ejes[k]!.push(Math.sqrt(mejorEje[k]!));
     }
@@ -125,7 +131,7 @@ export function mideEspaciado(pos: Float32Array, n: number): Espaciado {
   const porEje = ejes.map((e) => (e.length >= FRACCION_EJE * m ? mediana(e) : null)) as
     unknown as [number | null, number | null, number | null];
   const cobertura = Math.max(vecino, ...porEje.map((e) => e ?? 0));
-  return { vecino, porEje, cobertura };
+  return { vecino, porEje, cobertura, celda: 4 / 3 * Math.PI * radio ** 3 / mediana(dentro) };
 }
 
 /**
@@ -147,7 +153,8 @@ export interface Reparto {
 }
 
 /**
- * Reparte `n` gaussianas en rejilla entre las que se van a dibujar.
+ * Reparte `n` gaussianas entre las que se van a dibujar. A cada una le tocan `celda` mm³, y `separadas` es
+ * lo que hay de una a otra en el eje en que más distan.
  *
  * ⚠️ **Lo que se ve no puede depender de cuántas se queden fuera.** Si se dibuja una de cada tres, cada
  * una lleva el tejido de tres. Antes no: al separarse se dibujaban más grandes y más tenues, y lo que
@@ -158,11 +165,10 @@ export interface Reparto {
  * `grosorMinimo` se dibujan menos, y cada una lleva más.
  */
 export function reparte(
-  n: number, paso: readonly number[], tope: number, grosorMinimo: number,
+  n: number, celda: number, separadas: number, tope: number, grosorMinimo: number,
 ): Reparto {
-  const celda = paso.reduce((a, b) => a * b, 1);
   let volumen = celda * Math.max(1, n / tope);
-  let separacion = Math.max(...paso, Math.cbrt(volumen));
+  let separacion = Math.max(separadas, Math.cbrt(volumen));
   if (volumen / separacion ** 2 < grosorMinimo) {
     separacion = Math.max(separacion, grosorMinimo);
     volumen = grosorMinimo * separacion ** 2;

@@ -12,13 +12,15 @@ import { Splats } from '../src/app/Splats';
 const TONO = 0.66, GANANCIA = 0.05, GRUESO = 9;
 const HUESO = 0.35, DIENTE = 0.8;
 
-/** Una losa de `GRUESO` mm con `n` gaussianas en rejilla de paso `[dx, dy, dz]`, vista de frente. */
-function losa(n: number, [dx, dy, dz]: readonly number[]) {
+/** Una losa de `GRUESO` mm con `n` gaussianas en rejilla de paso `[dx, dy, dz]`, o movidas de ella. */
+function losa(n: number, [dx, dy, dz]: readonly number[], mueve: number) {
   const nz = Math.round(GRUESO / dz!), nx = Math.ceil(Math.sqrt(n / nz * dy! / dx!)), ny = Math.ceil(n / nz / nx);
   const N = nx * ny * nz;
   const [x, y, z, density] = [0, 1, 2, 3].map(() => new Float32Array(N));
   for (let k = 0, i = 0; k < nz; k++) for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++, i++) {
-    x![i] = a * dx!; y![i] = b * dy!; z![i] = k * dz!;
+    // Lo que se mueve cada una, sin azar: la parte decimal de los múltiplos de tres irracionales.
+    const [p, q, r] = [i * Math.SQRT2 % 1, i * Math.E % 1, i * Math.PI % 1].map((v) => mueve * (v - 0.5));
+    x![i] = a * dx! + p!; y![i] = b * dy! + q!; z![i] = k * dz! + r!;
     // La mitad izquierda, hueso; la derecha, diente.
     density![i] = a < nx / 2 ? HUESO : DIENTE;
   }
@@ -26,8 +28,8 @@ function losa(n: number, [dx, dy, dz]: readonly number[]) {
 }
 
 /** Los escalones de 0 a 255 que la capa suma al lienzo, de media, sobre el hueso y sobre el diente. */
-function escalones(n: number, paso: readonly number[]): { hueso: number; diente: number } {
-  const { ancho, alto, campo } = losa(n, paso);
+function escalones(n: number, paso: readonly number[], mueve: number): { hueso: number; diente: number } {
+  const { ancho, alto, campo } = losa(n, paso, mueve);
   const splats = new Splats(new Scene());
   splats.añade('hueso', 'hueso', campo as never, [TONO, TONO, TONO], { ganancia: GANANCIA });
   // @ts-expect-error acceso al estado privado: es lo que hay que inspeccionar.
@@ -53,13 +55,14 @@ function escalones(n: number, paso: readonly number[]): { hueso: number; diente:
 }
 
 describe.each([
-  ['de vóxel cúbico', [0.3, 0.3, 0.3]],
-  ['de cortes gruesos', [0.3, 0.3, 0.6]],
-  ['de vóxel fino', [0.15, 0.15, 0.15]],
-])('el hueso de un CBCT %s', (_, paso) => {
+  ['de vóxel cúbico', [0.3, 0.3, 0.3], 0],
+  ['de cortes gruesos', [0.3, 0.3, 0.6], 0],
+  ['de vóxel fino', [0.15, 0.15, 0.15], 0],
+  ['con los puntos fuera de rejilla', [0.3, 0.3, 0.3], 0.3],
+])('el hueso de un CBCT %s', (_, paso, mueve) => {
   const MILLONES = [0.6, 1.45, 1.66, 3];
   let luz: { hueso: number; diente: number }[];
-  beforeAll(() => { luz = MILLONES.map((m) => escalones(m * 1e6, paso)); }, 60_000);
+  beforeAll(() => { luz = MILLONES.map((m) => escalones(m * 1e6, paso, mueve)); }, 60_000);
 
   it('se ve, traiga los puntos que traiga', () => {
     for (const l of luz) expect(l.hueso).toBeGreaterThan(15);

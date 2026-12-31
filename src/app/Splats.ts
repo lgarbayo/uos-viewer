@@ -364,8 +364,11 @@ function _reparto(campo: CampoPly, ganancia: number): Reparto {
     idx ? Float32Array.from(idx, (j) => campo.columnas[c]![j]!) : campo.columnas[c]!;
   const muestra = _muestrea(campo.n, MUESTRA_REJILLA);
   const paso = mideRejilla(['x', 'y', 'z'].map((c) => columna(c, muestra)));
-  if (paso) return reparte(campo.n, paso, TOPE_PRIMITIVAS, ALFA_MINIMA / ganancia);
-  // Sin rejilla no se sabe qué trozo ocupa cada una: se cuenta el cubo que la separa de su vecina.
+  const minimo = ALFA_MINIMA / ganancia;
+  if (paso) {
+    return reparte(campo.n, paso.reduce((a, b) => a * b), Math.max(...paso), TOPE_PRIMITIVAS, minimo);
+  }
+  // Sin rejilla no hay paso que leer: se mide sobre las que caben.
   const idx = _muestrea(campo.n, TOPE_PRIMITIVAS);
   const cuantas = idx ? idx.length : campo.n;
   const pos = new Float32Array(cuantas * 3);
@@ -373,8 +376,9 @@ function _reparto(campo: CampoPly, ganancia: number): Reparto {
     const v = columna(c, idx);
     for (let i = 0; i < cuantas; i++) pos[i * 3 + k] = v[i]!;
   });
-  const { vecino, cobertura } = mideEspaciado(pos, cuantas);
-  return { cuantas, separacion: cobertura, grosor: cobertura > 0 ? vecino ** 3 / cobertura ** 2 : 0 };
+  const { celda, cobertura } = mideEspaciado(pos, cuantas);
+  return celda > 0 ? reparte(cuantas, celda, cobertura, cuantas, minimo)
+    : { cuantas, separacion: 0, grosor: 0 };
 }
 
 export class Splats {
