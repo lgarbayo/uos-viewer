@@ -6,6 +6,7 @@ import type { DescriptorVolumen } from '../src/uos/Serie';
 import { UosLoader } from '../src/uos/UosLoader';
 import { lienzoFalso, ponVentanaFalsa } from './lienzo-falso';
 import { casoSintetico } from './sintetico/caso';
+import type { AssetSintetico } from './sintetico/contenedor';
 import { alturasSeguidas } from './sintetico/dicom';
 import { escribePly } from './sintetico/gaussianas';
 
@@ -32,16 +33,21 @@ function recorta(ply: Uint8Array, quita: Quita): Uint8Array {
   return escribePly(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, quedan.map((i) => v[i]!)])));
 }
 
-/** La capa de hueso de un caso con el campo recortado y un CBCT con esas alturas. */
+/** La capa de hueso de un caso con el campo recortado y un CBCT con esas alturas. `otro` va delante. */
 async function hueso(
   quita: Quita, alturas: number[], descriptor: (d: DescriptorVolumen) => object = (d) => d,
+  otro?: number[],
 ) {
   const datos = await casoSintetico({ paso: PASO, porCorona: 8, cbct: 'fuera',
     serie: { paso: PASO, alturas },
     cambia: (d) => ({ ...d, assets: d.assets.filter((a) => a.id === 'asset.field' || a.kind === 'volume')
-      .map((a) => (a.kind === 'volume'
-        ? { ...a, sidecar: { uri: a.sidecar!.uri, json: descriptor(a.sidecar!.json as DescriptorVolumen) } }
-        : { ...a, datos: recorta(a.datos as Uint8Array, quita) })) }) });
+      .flatMap((a): AssetSintetico[] => {
+        if (a.kind !== 'volume') return [{ ...a, datos: recorta(a.datos as Uint8Array, quita) }];
+        const suyo = a.sidecar!.json as DescriptorVolumen;
+        return [{ ...a, sidecar: { uri: a.sidecar!.uri, json: descriptor(suyo) } }, ...(otro ? [{ ...a,
+          id: 'asset.ct_000', uri: 'volume/ct_000/',
+          sidecar: { uri: 'volume/ct_000.volume.json', json: { ...suyo, slice_positions_mm: otro } } }] : [])];
+      }) }) });
   const uos = await UosLoader.abrir(new BlobReader(new Blob([datos as BlobPart])));
   const visor = new Visor({ appendChild() {} } as unknown as HTMLElement);
   return (await visor.carga(uos, await visor.vacia())).hueso!;
@@ -83,6 +89,11 @@ describe('si al CBCT le faltan cortes', () => {
     const h = await hueso(({ z }) => falta(z), TODAS);
     expect(h.cortes!.incompleto).toBe(false);
     expect(h.encendidaDeSalida).toBe(true);
+  });
+
+  it('con dos CBCT en la visita, basta con que a uno le falten', async () => {
+    expect((await hueso(({ z }) => falta(z), ALGUNAS, undefined, TODAS)).encendidaDeSalida).toBe(false);
+    expect((await hueso(({ z }) => falta(z), TODAS, undefined, TODAS)).encendidaDeSalida).toBe(true);
   });
 
   it('el eje de los cortes es el que dice el descriptor', async () => {
