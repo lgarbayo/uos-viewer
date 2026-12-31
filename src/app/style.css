@@ -394,6 +394,27 @@ code { color: var(--acento); }
 .dos .tarjeta.con-pieza { height: min(17rem, 24vh); display: grid; align-content: start;
   grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.6rem; }
 
+/* --- la pieza en una pantalla estrecha ----------------------------------- */
+/* La tarjeta y los cortes van cada uno en su sitio, como si no los envolviera nada. En un móvil no caben
+   uno al lado del otro: se apilan y se desplazan juntos. Los cortes, primero: debajo de la tarjeta, que
+   mide varias pantallas, no los encontraría nadie. */
+.de-la-pieza { display: contents; }
+@media (max-width: 640px) {
+  #lados:not(.dos) .de-la-pieza { display: grid; gap: .6rem; position: fixed; z-index: 16;
+    left: .9rem; right: .9rem; bottom: calc(var(--alto-carta, 7rem) + .8rem);
+    max-height: calc(100vh - var(--alto-carta, 7rem) - 10.6rem);
+    overflow-y: auto; overscroll-behavior: contain; }
+  /* Con tres esquinas, la tarjeta llegaría a la tercera, que le taparía la ✕. */
+  #lados:not(.dos) .columna:has(.ar3) .de-la-pieza {
+    max-height: calc(100vh - var(--alto-carta, 7rem) - 13.9rem); }
+  #lados:not(.dos) .tarjeta, #cortes { position: relative; inset: auto; max-height: none; }
+  #lados:not(.dos) .tarjeta.con-pieza { width: auto; }
+  #cortes { order: -1; }
+  /* Quedaría debajo, asomando por las rendijas. */
+  #lados:not(.dos) .columna:has(.con-pieza) .procedencia { visibility: hidden; }
+  .columna:has(.vistas-corte) .montaje { inset: 0; }
+}
+
 /* --- modales ------------------------------------------------------------- */
 /*
  * ⚠️ **El modal NO hace scroll, y esa es su regla.** El alto esta acotado al viewport y el
@@ -688,9 +709,6 @@ button.guardar.malo { color: var(--grave); border-color: var(--grave); }
 .dock.ar3 { top: 10.2rem; right: .9rem; }
 #lados:not(.dos) .columna:has(.ar3) .procedencia { top: 13.1rem;
   max-height: calc(100vh - var(--alto-carta, 7rem) - 14.3rem); }
-/* En una pantalla estrecha la tarjeta del diente llega hasta las esquinas: con tres, le taparían la ✕. */
-@media (max-width: 640px) { #lados:not(.dos) .columna:has(.ar3) .tarjeta {
-  max-height: calc(100vh - var(--alto-carta, 7rem) - 13.9rem); } }
 /* Con dos visitas las esquinas van en fila. Una más no siempre cabe, y sin esto quedaría fuera. */
 .dos .cabecera nav:has(.de-ficha) { flex-wrap: wrap; justify-content: flex-end; }
 

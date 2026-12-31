@@ -181,11 +181,13 @@ export function Lado({
         }} />
       )}
       {caso && (
-        // Un clic en el vacío se dice en el lado donde fue.
-        <Ficha caso={caso} alCerrar={() => alElegir({ tipo: 'ninguna' })}
-          seleccion={seleccion.tipo === 'fallo' && seleccion.lado !== clave ? { tipo: 'ninguna' } : seleccion} />
+        <div className="de-la-pieza">
+          {/* Un clic en el vacío se dice en el lado donde fue. */}
+          <Ficha caso={caso} alCerrar={() => alElegir({ tipo: 'ninguna' })}
+            seleccion={seleccion.tipo === 'fallo' && seleccion.lado !== clave ? { tipo: 'ninguna' } : seleccion} />
+          {!dos && <PanelCortes caso={caso} fdi={fdi} centroDe={centroDe} />}
+        </div>
       )}
-      {caso && !dos && <PanelCortes caso={caso} fdi={fdi} centroDe={centroDe} />}
       {!caso && <Portada estado={fallo !== null ? { fase: 'error', mensaje: fallo }
         : contenido.fase === 'abierto' ? { fase: 'abriendo' } : contenido} />}
     </section>
