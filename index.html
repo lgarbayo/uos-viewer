@@ -5,11 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>uos-viewer</title>
     <!--
-      La display del documento «Unified Oral Scene». Va SOLO en la marca, la portada y el
-      boton de abrir: el resto del visor es monoespaciado porque enseña codigos FDI,
-      hashes y L*a*b* en columna, y ahi la anchura fija es lo que deja comparar dos filas.
-    -->
-    <!--
       El tema se decide AQUI, antes de la primera pintura: si lo decidiera React, la
       pagina saldria un fotograma con el tema equivocado. Lo elegido por el usuario manda;
       si no eligio nada, `prefers-color-scheme`. `localStorage` puede lanzar (ventana
@@ -32,12 +27,6 @@
         document.documentElement.lang = i;
       })();
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap"
-    />
   </head>
   <body>
     <!--

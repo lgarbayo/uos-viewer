@@ -623,6 +623,9 @@ modelo vive en `derived/`, que es desmontable por diseño.
 MIT. El formato es un borrador abierto; una implementación de referencia que no se pueda
 copiar no sirve de referencia.
 
+La letra de los títulos es Instrument Serif, con licencia SIL OFL 1.1. Va dentro del visor, en
+`public/letra/`, con el texto de su licencia: al abrirlo no se le pide a ningún otro sitio.
+
 **Las imágenes `docs/medios/ejemplo-*` tienen otra condición: hay que citar de dónde salen.** Las coronas y
 la encía son de Poseidon3D, de Tibor Kubík y Michal Španěl, con licencia
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es). La cita que piden es ésta:

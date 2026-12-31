@@ -10,6 +10,16 @@
  */
 
 /*
+ * La serif de la marca, la portada y el boton de abrir (ver `--display`). Va dentro del visor: pedirsela
+ * a otro sitio le diria quien lo abre y desde donde, y sin conexion no saldria. Es Instrument Serif, con
+ * su licencia (SIL OFL 1.1) al lado.
+ */
+@font-face { font-family: "Instrument Serif"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("/letra/instrument-serif.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-style: italic; font-weight: 400; font-display: swap;
+  src: url("/letra/instrument-serif-cursiva.woff2") format("woff2"); }
+
+/*
  * La gama es la del documento «Unified Oral Scene», y se toma por SU SEMANTICA, no por
  * parecido: alli `--medida` es lo que alguien midio, `--senal` lo que pide atencion y
  * `--inferido` lo que sale de un modelo. Aqui esos tres papeles ya existian con otros
