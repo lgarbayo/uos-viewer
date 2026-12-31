@@ -15,50 +15,10 @@ npm run sintetico    # escribe casos inventados en casos-sinteticos/, para abrir
 npm run catalogo     # vuelve a sacar los nombres de la ficha de las tablas del formato (ver más abajo)
 ```
 
-## Cómo se ve: el caso de noviembre
+## Cómo se ve
 
-![El caso de noviembre girando en el visor, en modo oscuro](docs/medios/noviembre-orbita.gif)
-
-Un paciente real, abierto tal cual sale del emisor (`agentic-smart-health` 0.18, segmentación
-FDI C3). Todo lo dibujado es de este paciente:
-
-- **Coronas**: la apariencia 3DGS del escáner intraoral, entrenada con la numeración C3. Su
-  color **no es medido**: lo aprendió el ajuste y depende de la etiqueta de cada gaussiana
-  (esmalte donde dice diente, encía donde no).
-  - Antes el emisor reutilizaba la apariencia entrenada en agosto con la numeración del
-    modelo de entonces, renumerada con C3: 25.148 de sus 113.540 gaussianas pasaron de
-    diente a encía y conservaban el color del diente, así que la encía de la vista frontal
-    salía con una franja de unos 2 mm del color del diente alrededor de cada corona.
-  - El emisor ya no reutiliza una apariencia cuya frontera diente/encía cambió, y este caso
-    se ha regenerado con la apariencia entrenada con C3: la encía llega rosada hasta las
-    coronas. «Qué se ve» enseña la nota del emisor que avisa de que el color depende de la
-    etiqueta.
-- **Numeración FDI** (Capa 3, `investigational`): la pone `gaussian-engine.apariencia`, y
-  es la que separa la encía. La encía sale oculta por defecto y se enciende desde «Qué se ve».
-- **Hueso y raíces**: la densidad medida del CBCT, en gris de visualización. La registración
-  CBCT → escáner declara rms 0,56 mm y está **sin verificar por una persona**. Este CBCT
-  llega con **cortes sueltos**: 65 en 46,5 mm, donde una serie completa cada 0,3 mm tendría
-  156, con huecos de hasta 6,75 mm. Encendida, la capa sale como una persiana de láminas,
-  así que **arranca apagada** y el panel dice por qué.
-- **Conductos nerviosos**: este contenedor no los trae, y el visor no los infiere.
-
-| Modo oscuro | Modo claro |
-|---|---|
-| ![Vista frontal en modo oscuro, con el panel «Qué se ve»](docs/medios/noviembre-visor-oscuro.png) | ![La misma vista en modo claro](docs/medios/noviembre-visor-claro.png) |
-| **Pieza 11 aislada** desde el odontograma, con su ficha | **Vista oclusal** |
-| ![La pieza 11 aislada y su ficha clínica](docs/medios/noviembre-pieza-11.png) | ![Vista oclusal de la arcada superior](docs/medios/noviembre-oclusal.png) |
-
-Las capas, una a una: encía visible, encía oculta, el hueso encendido (con sus cortes sueltos)
-y la pieza 11 aislada, con el resto en gris.
-
-![Las capas del render, una a una](docs/medios/noviembre-capas.gif)
-
-**Vídeo** (20 s, con rótulos): [`docs/medios/noviembre-recorrido.mp4`](docs/medios/noviembre-recorrido.mp4).
-
-Se publica con el consentimiento de uso y publicación del paciente, confirmado por el
-equipo clínico. El contenedor no se versiona (ver `.gitignore`), y las capturas tapan su
-identificador `urn:uuid`. Los vídeos y GIF se generan fotograma a fotograma desde el lienzo
-del visor, no grabando la pantalla: así el orden de los splats está asentado en cada fotograma.
+Las capturas de más abajo son de casos inventados. Las de la vista general se están rehaciendo con un
+paciente simulado: así enseñar el visor no obliga a enseñar la boca de nadie.
 
 ## Español e inglés
 
