@@ -178,6 +178,8 @@ interface Dicho {
   readonly fdi?: string;
   /** El encargo, la lesión o la imagen. */
   readonly aparte?: boolean;
+  /** Cuál de ellos: en un dato, el número va delante de su valor. */
+  readonly item?: boolean;
 }
 
 /** El encargo, la lesión o la imagen de la que habla un dato: va de título, no en cada línea. */
@@ -193,7 +195,7 @@ export function aparteDe(l: Lugar, t: TextosFicha): string {
 export function sitiosDe(lugares: readonly Lugar[], t: TextosFicha, dicho: Dicho = {}): string[] {
   const partes = new Map<string, { lugar: Lugar; puntos: Set<string>; otras: string[] }>();
   for (const l of lugares) {
-    const k = JSON.stringify([l.tooth, l.supernumerary, l.sextant, l.arch, aparteDe(l, t)]);
+    const k = JSON.stringify([l.tooth, l.supernumerary, l.sextant, l.arch, l.item, aparteDe(l, t)]);
     const p = partes.get(k) ?? { lugar: l, puntos: new Set(), otras: [] };
     partes.set(k, p);
     if (l.site) p.puntos.add(l.site);
@@ -206,7 +208,8 @@ export function sitiosDe(lugares: readonly Lugar[], t: TextosFicha, dicho: Dicho
   for (const { lugar: l, puntos, otras } of enOrden) {
     const detalle = [...(PUNTOS.every((p) => puntos.has(p)) ? [t.seisPuntos]
       : PUNTOS.filter((p) => puntos.has(p)).map((p) => t.site[p]!)), ...otras].join(', ');
-    const aparte = dicho.aparte ? '' : aparteDe(l, t);
+    const aparte = [!dicho.aparte && aparteDe(l, t), !dicho.item && l.item && t.item(l.item)]
+      .filter(Boolean).join(' · ');
     const zona = l.tooth ? l.supernumerary ? t.deMas(l.tooth) : l.tooth === dicho.fdi ? '' : l.tooth
       : l.sextant ? t.sextant[l.sextant] ?? l.sextant : l.arch ? t.arch[l.arch] ?? l.arch : '';
     // Las piezas se juntan; una arcada o un sextante se dice entero.
@@ -313,10 +316,6 @@ const ORDEN = new Map([...CAMPOS.keys()].map((field, i) => [field, i]));
 /** Los datos, un renglón por campo y en el orden de la tabla del formato. */
 export function DatosFicha({ datos, dicho = {} }: { datos: readonly Dato[]; dicho?: Dicho }) {
   const t = TEXTOS_FICHA[useIdioma()];
-  // Con dos medicamentos, cada dosis tiene que decir de cuál es; con uno, el número sobra. Un campo y
-  // sus detalles empiezan por la misma palabra: `medication`, `medication_dose`.
-  const familia = (field: string): string => field.split('_')[0]!;
-  const varios = new Set(datos.filter((d) => (d.target.item ?? 1) > 1).map((d) => familia(d.field)));
   const lugar = (field: string): number => ORDEN.get(field) ?? Infinity;
   const porCampo = agrupa(datos, (d) => d.field).sort(([a], [b]) => lugar(a!.field) - lugar(b!.field));
   return (
@@ -333,15 +332,14 @@ export function DatosFicha({ datos, dicho = {} }: { datos: readonly Dato[]; dich
                   const lugares = [d!, ...resto].map((x) => x.target);
                   return (
                     <li key={j} data-estado={d!.status}>
-                      {varios.has(familia(field)) && (c?.repite || d!.target.item !== undefined)
-                        && <span className="b">{t.item(d!.target.item ?? 1)} </span>}
+                      {d!.target.item !== undefined && <span className="b">{t.item(d!.target.item)} </span>}
                       <Respuesta dato={d!} />{' '}
                       {/* Sin sitio, si el campo es del paciente no hay nada que decir. Si es de un
                           diente, lo que se dice vale para todos. */}
                       {lugares.every((l) => Object.keys(l).every((k) => k === 'item'))
                         ? c && !c.niveles.includes('case') && (
                           <span className="sitios">{esDeLaBoca(c) ? t.todaLaBoca : t.todoElCaso}</span>)
-                        : <Sitios lugares={lugares} dicho={dicho} />}
+                        : <Sitios lugares={lugares} dicho={{ ...dicho, item: true }} />}
                       {d!.pegas.map((p: Pega) => <span key={p} className="pega">{t.pegas[p]}</span>)}
                     </li>
                   );
