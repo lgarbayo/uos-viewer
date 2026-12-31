@@ -28,15 +28,20 @@ como el de cualquier caso: ha recibido un escaneo, un CBCT, cinco fotos, un info
 | **La forma de las coronas y de la encía.** Son escaneos de personas, de [Poseidon3D](https://zenodo.org/records/15608906), un conjunto público. La arcada de arriba y la de abajo son de dos personas distintas | **Las raíces, el hueso y el CBCT.** Los hace un [simulador](https://github.com/ANFAIA/agentic-smart-health/blob/develop/docs/research/registro-simulado.md) |
 | | **El color.** El programa lo saca de las fotos, y las fotos están hechas por ordenador |
 | | **El informe y la ficha**, escritos para esto |
+| | En la segunda visita, **la encía cicatrizada** donde estaba la pieza 26 |
 
 Lo demás lo ha puesto el programa, también lo que está mal:
 
-- **El número de cada diente** lo pone un modelo. Acierta los quince, pero a la 28 le mete encía de detrás:
-  por eso esa muela sale mal pintada y lleva un `!` en el odontograma.
+- **El número de cada diente** lo pone un modelo, y acierta los quince.
+- **El borde con la encía de la 17, la 27 y la 28 no salió así solo.** El programa avisó de que no lo veía
+  claro, y se ha corregido con el que marcó el clínico que numeró el conjunto.
+- **El color de esas mismas tres piezas no está medido.** Ninguna foto de lado las enseña enteras, así que el
+  programa las pinta con un tono general, algo más blanco. En el odontograma, su barra es gris. En la segunda
+  visita les pasa también a la 23, la 24 y la 25, porque la foto de ese lado no se pudo usar.
 - **El CBCT se coloca solo sobre el escaneo.** Aquí se sabe cuál era su sitio, porque el paciente es
   inventado: se aparta 0,2 mm de mediana, y 0,5 en el peor punto. En una persona eso no se sabe.
-- **«Raíces» enseña también trozos de los dientes de abajo.** El CBCT es con la boca cerrada, y cada punto
-  recibe el número de la corona escaneada más cercana.
+- **«Raíces» lleva también algún trocito de hueso**, junto a las puntas, con el número del diente de al
+  lado. Es alrededor del 1 % de los puntos.
 
 | Modo oscuro | Modo claro |
 |---|---|
@@ -44,8 +49,21 @@ Lo demás lo ha puesto el programa, también lo que está mal:
 | **Pieza 11 aislada** desde el odontograma, con su ficha | **Vista oclusal** |
 | ![La pieza 11 aislada y su ficha clínica](docs/medios/ejemplo-pieza-11.png) | ![Vista oclusal de la arcada superior](docs/medios/ejemplo-oclusal.png) |
 
-El contenedor pesa 206 MB y no está en el repositorio. El GIF se hace fotograma a fotograma desde el
-lienzo del visor, no grabando la pantalla: así el orden de los splats está asentado en cada uno. Quien
+Las capas, una a una: con encía, sin ella, las raíces, el hueso y la pieza 11 aislada, con el resto en
+gris. Con el hueso salen también los dientes de abajo, porque el CBCT coge las dos arcadas.
+
+![Las capas del render, una a una](docs/medios/ejemplo-capas.gif)
+
+Un paseo por el visor: la arcada y sus capas, la pieza 16 con los cortes del CBCT, la ficha, el contenedor,
+dos visitas a la vez, el modo claro y el inglés.
+
+![Un paseo por el visor con el paciente simulado](docs/medios/ejemplo-demo.gif)
+
+**Vídeo** (21 s, con rótulos): [`docs/medios/ejemplo-recorrido.mp4`](docs/medios/ejemplo-recorrido.mp4).
+
+El contenedor pesa 231 MB y no está en el repositorio. El de las dos visitas, que sale más abajo, se ha
+hecho juntando dos, porque el programa escribe una visita por fichero. Los GIF y el vídeo se hacen
+fotograma a fotograma, no grabando la pantalla: así el orden de los splats está asentado en cada uno. Quien
 use estas imágenes tiene que citar el conjunto: ver [Licencia](#licencia).
 
 ## Español e inglés
@@ -141,7 +159,7 @@ Al pulsar un diente salen, junto a su ficha, los tres cortes del CBCT que pasan 
 coronal y sagital, de 50 × 50 mm. **Son para consultar, no para diagnosticar**, y el panel lo dice.
 En un móvil no caben al lado de la ficha: van encima, y se desplazan con ella.
 
-![Los tres cortes de una pieza del caso sintético, junto a su ficha](docs/medios/sintetico-cortes.png)
+![Los tres cortes de la pieza 16 del caso de ejemplo, junto a su ficha](docs/medios/ejemplo-cortes.png)
 
 **De dónde salen los píxeles.** Del propio `.uos`, si lleva la serie. Si el manifiesto la declara
 externa, que es lo normal, de la carpeta DICOM que abre el usuario. La carpeta se lee en el
@@ -168,7 +186,7 @@ siempre un corte de verdad, el más próximo, y el panel dice a cuántos milíme
 coronal y el sagital cada corte ocupa su altura y su grosor, y los huecos salen rayados. Rayado y no
 negro, porque negro es aire medido.
 
-![Una serie con cortes sueltos: los huecos salen rayados](docs/medios/sintetico-cortes-sueltos.png)
+![La misma serie sin parte de los cortes: los huecos salen rayados](docs/medios/ejemplo-cortes-sueltos.png)
 
 **Lo que no hace, a propósito:**
 
@@ -198,7 +216,7 @@ los dos casos el visor enseña dos a la vez, la más antigua a la izquierda:
 - **Dos ficheros** se sueltan a la vez en la ventana, o se abre uno y se pulsa «poner otro al lado». En un
   móvil ese botón no está, porque dos modelos no caben.
 
-![Dos visitas del caso sintético con la pieza 16 elegida. En la segunda falta el 26](docs/medios/sintetico-dos-visitas.png)
+![Las dos visitas del caso de ejemplo con la pieza 16 elegida. En la segunda falta la 26](docs/medios/ejemplo-dos-visitas.png)
 
 Cada visita tiene su lienzo, su fecha, sus capas y su ficha. Las cámaras se mueven juntas y la pieza
 elegida es la misma en las dos. El odontograma es uno, con cada casilla partida en dos mitades. Los
@@ -217,7 +235,7 @@ Que dos marcos se llamen igual no une nada: todos los ficheros de un emisor usan
 dentro de un contenedor el spec da por falso que dos visitas compartan marco. Por eso **dos ficheros
 no salen nunca como alineados**.
 
-![Dos ficheros abiertos a la vez, con el aviso de que no están alineados](docs/medios/sintetico-dos-ficheros.png)
+![Dos ficheros abiertos a la vez, con el aviso de que no están alineados](docs/medios/ejemplo-dos-ficheros.png)
 
 **Lo que no hace, a propósito:**
 
@@ -246,7 +264,7 @@ persona. Si viene, sale una esquina más, «Ficha del caso». Si no, el visor qu
 
 **El visor sólo la lee.** Ni calcula, ni completa, ni opina.
 
-![La ficha de un caso inventado: para qué se envía, qué le falta y lo que dice](docs/medios/sintetico-ficha.png)
+![La ficha del caso de ejemplo: para qué se envía, qué le falta y lo que dice](docs/medios/ejemplo-ficha.png)
 
 **Arriba, para qué se envía y qué falta.** Para qué se envía lo dice el contenedor. Si calla, el panel lo
 dice y añade para qué se comprobó la ficha, que no es lo mismo. De lo que falta, primero va lo que
@@ -272,7 +290,7 @@ un modelo. Lo que se dijo de toda la boca o de su zona va señalado como tal. De
 diente, cada línea dice si bloquea o sólo avisa. Y si de un diente la ficha no dice nada, el bloque lo
 dice: no quiere decir que esté sano.
 
-![La tarjeta de la pieza 16: arriba, lo que dice el informe, y debajo, en su bloque, lo que dice la ficha](docs/medios/sintetico-ficha-pieza.png)
+![La tarjeta de la pieza 16: arriba, lo que dice el informe, y debajo, en su bloque, lo que dice la ficha](docs/medios/ejemplo-ficha-pieza.png)
 
 **Cuándo no se enseña ni un dato.** El texto de `conventions` fija el signo de la encía: positivo es
 retirada. Con otro texto, el mismo número puede querer decir lo contrario, y la norma obliga a rechazar
@@ -594,7 +612,8 @@ cueste una fracción de su tamaño: es la prueba de que la lectura es de verdad 
 no una descarga disfrazada.
 
 El resto usa un **caso sintético** que se genera en memoria (`tests/sintetico/`): una arcada
-hecha con fórmulas, sin datos de nadie, con todas las capas que el visor sabe leer. El mismo
+hecha con fórmulas, sin datos de nadie, con todas las capas que el visor sabe leer. No es el de las
+capturas, que es mucho más grande. El mismo
 caso se escribe con los nombres de la 0.4, de la 0.3 y de antes del formato, y lo que se lee de
 cada uno tiene que coincidir. `npm run sintetico -- carpeta` lo guarda en disco para abrirlo en
 el visor:
@@ -638,7 +657,8 @@ la encía son de Poseidon3D, de Tibor Kubík y Michal Španěl, con licencia
 > <https://zenodo.org/records/15608906>.
 
 **Están modificadas.** De sus arcadas `000128` y `000101` se ha quitado el zócalo, se han juntado como si
-fueran de una misma boca y se les ha añadido ruido de escáner, color, raíces y hueso.
+fueran de una misma boca y se les ha añadido ruido de escáner, color, raíces y hueso. En la segunda visita
+se ha quitado una muela.
 
 ## Compatibilidad del complete case de octubre de 2026
 
