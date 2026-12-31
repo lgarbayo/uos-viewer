@@ -88,10 +88,11 @@ export const TEMA_3D: Record<Tema, {
 };
 
 /**
- * Ganancia de display de las raíces. Más alta que la del hueso a propósito: son la misma
- * densidad medida y tienen que leerse DENTRO del cristal, no fundirse con él.
+ * Ganancia de display de las raíces, por milímetro de tejido. Más alta que la del hueso a
+ * propósito: son la misma densidad medida y tienen que leerse DENTRO del cristal, no fundirse
+ * con él.
  */
-const GANANCIA_RAIZ = 0.14;
+const GANANCIA_RAIZ = 0.2;
 
 /** Las raíces del CBCT: las gaussianas de CBCT del compuesto que su `derived_seg` numera. */
 export interface InfoRaices {
@@ -105,9 +106,9 @@ export interface InfoRaices {
 }
 
 /**
- * Ganancia de display del hueso. Más baja que la del resto del campo a propósito: el
- * cristal se lee por lo que deja ver a través, y con la ganancia por defecto el tejido
- * denso satura y tapa las raíces.
+ * Ganancia de display del hueso, por milímetro de tejido. Más baja que la del resto del campo a
+ * propósito: el cristal se lee por lo que deja ver a través, y con la ganancia por defecto el
+ * tejido denso satura y tapa las raíces.
  */
 const GANANCIA_HUESO = 0.05;
 

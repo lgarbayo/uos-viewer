@@ -128,6 +128,49 @@ export function mideEspaciado(pos: Float32Array, n: number): Espaciado {
   return { vecino, porEje, cobertura };
 }
 
+/**
+ * El paso de la rejilla de un CBCT en cada eje, en mm. `null` si la nube no está en rejilla: un campo
+ * ajustado, por ejemplo. Vale con una muestra de la nube.
+ */
+export function mideRejilla(ejes: readonly ArrayLike<number>[]): number[] | null {
+  const pasos = ejes.map((c) => mideCortes(c)?.paso ?? 0);
+  return pasos.every((p) => p > 0) ? pasos : null;
+}
+
+/** Con cuántas gaussianas se dibuja un campo de densidad y qué le toca a cada una. */
+export interface Reparto {
+  readonly cuantas: number;
+  /** A qué distancia quedan unas de otras, en mm. */
+  readonly separacion: number;
+  /** El grueso de tejido que pone cada una, en mm: el de su trozo, repartido en `separacion`². */
+  readonly grosor: number;
+}
+
+/**
+ * Reparte `n` gaussianas en rejilla entre las que se van a dibujar.
+ *
+ * ⚠️ **Lo que se ve no puede depender de cuántas se queden fuera.** Si se dibuja una de cada tres, cada
+ * una lleva el tejido de tres. Antes no: al separarse se dibujaban más grandes y más tenues, y lo que
+ * faltaba no lo devolvía nadie. De 1,45 a 1,66 millones de puntos el hueso desaparecía.
+ *
+ * ⚠️ **Y ninguna puede ser tan tenue que no cuente.** El lienzo es de 8 bits: lo que pone cada gaussiana
+ * se redondea, y por debajo de medio escalón es cero aunque haya cien delante. Si no llegan a
+ * `grosorMinimo` se dibujan menos, y cada una lleva más.
+ */
+export function reparte(
+  n: number, paso: readonly number[], tope: number, grosorMinimo: number,
+): Reparto {
+  const celda = paso.reduce((a, b) => a * b, 1);
+  let volumen = celda * Math.max(1, n / tope);
+  let separacion = Math.max(...paso, Math.cbrt(volumen));
+  if (volumen / separacion ** 2 < grosorMinimo) {
+    separacion = Math.max(separacion, grosorMinimo);
+    volumen = grosorMinimo * separacion ** 2;
+  }
+  return { cuantas: Math.max(1, Math.min(n, tope, Math.round(celda * n / volumen))), separacion,
+    grosor: volumen / separacion ** 2 };
+}
+
 function mediana(v: number[]): number {
   v.sort((x, y) => x - y);
   return v[Math.floor(v.length / 2)]!;

@@ -45,10 +45,10 @@ import {
 } from 'three';
 
 import type { CampoPly } from '../uos/Ply';
-import { mideEspaciado } from './Espaciado';
+import { mideEspaciado, mideRejilla, reparte, type Reparto } from './Espaciado';
 
 /**
- * Cuánto se amplifica sigma para que la capa se vea. Ver el aviso de arriba.
+ * Cuánto tapa un milímetro de tejido de densidad 1. Ver el aviso de arriba.
  *
  * ⚠️ Es BAJA, y tiene que serlo: con los splats cubriendo la nube, un rayo atraviesa del
  * orden de ochenta gaussianas y la mezcla aditiva las suma todas. La primera versión usaba
@@ -68,6 +68,13 @@ export const GANANCIA_DISPLAY = 0.15;
 const TAMANO_MAXIMO = 48.0;
 /** Tope de primitivas por capa. Por encima, se muestrea. Ver `_muestrea`. */
 export const TOPE_PRIMITIVAS = 600_000;
+/** Cuántas gaussianas se miran para saber el paso de la rejilla de un campo. */
+const MUESTRA_REJILLA = 60_000;
+/**
+ * El alfa que pone como poco una gaussiana de densidad 1: cinco escalones del lienzo. Al hueso, con un
+ * tercio de esa densidad y dos tercios de tono, le queda uno. Ver `reparte`.
+ */
+const ALFA_MINIMA = 5 / 255;
 /**
  * Cuanto se apaga lo que no es la pieza resaltada. El mismo criterio que tenia la malla:
  * **apagar el resto en vez de rodear la pieza con un borde**, porque el contorno de un
@@ -127,7 +134,7 @@ const TAMANO_POR_ESPACIADO = 1.1;
 
 /**
  * Qué fracción del espaciado del eje MÁS separado mide el lado de un splat del campo de
- * DENSIDAD. Ver `Espaciado.cobertura`.
+ * DENSIDAD. Ver `reparte`.
  *
  * ⚠️ **Va en 2 y no en 1,1 porque el perfil del splat es gaussiano, no un disco.** Con el
  * lado igual al espaciado, a medio camino entre dos cortes el perfil ya ha caído al 13 %
@@ -137,19 +144,6 @@ const TAMANO_POR_ESPACIADO = 1.1;
  * σ = 0,30 mm en el eje de los cortes, o sea un lado de 1,34 mm para 0,6 mm de corte.
  */
 const TAMANO_POR_COBERTURA = 2;
-
-/**
- * Con qué potencia de lo que crece el lado del splat se reduce su alfa.
- *
- * ⚠️ **No es 2, aunque el área crezca al cuadrado, y está MEDIDO.** El lienzo es de 8 bits
- * por canal: en aditivo, una aportación por debajo de 1/255 se redondea a cero. Con la
- * compensación por área la mayoría de los splats caían bajo ese suelo y, en agosto, el
- * lienzo recibía el 4 % de la luz que recibía con el tamaño anterior: el hueso
- * desaparecía. Se midió la luz total del hueso solo (suma de lo que cada píxel sube sobre
- * el fondo) con el tamaño anterior y con el nuevo a varios alfas: la misma luz sale con
- * ×0,17, que para un lado 3,6 veces mayor es un exponente de 1,4.
- */
-const EXPONENTE_COMPENSACION = 1.4;
 
 /**
  * Cómo se compone una capa de DENSIDAD sobre lo que haya detrás. En las tres da igual el orden de sus
@@ -191,15 +185,15 @@ const VERTEX = /* glsl */ `
   attribute float radio;
   varying float vAlfa;
   uniform float ganancia;
-  // Lo que se agrandaron los splats para cubrir la rejilla, devuelto en alfa. Ver
-  // \`añade\`: sin él, el campo brilla más cuanto más gruesos son sus cortes.
-  uniform float cobertura;
+  // Los milímetros de tejido que pone cada gaussiana. Ver \`reparte\`: sin él, el campo
+  // brilla más o menos según cuántas se dibujen.
+  uniform float grosor;
   uniform float escala;
   uniform float tope;
   // 1 = perspectiva (el tamano cae con la distancia), 0 = ortografica (no cae).
   uniform float perspectiva;
   void main() {
-    vAlfa = clamp(sigma * ganancia * cobertura, 0.0, 1.0);
+    vAlfa = clamp(sigma * ganancia * grosor, 0.0, 1.0);
     vec4 vista = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * vista;
     // El tamaño es la proyección de VERDAD y no una constante a ojo: un radio r a
@@ -344,14 +338,43 @@ export function compruebaApariencia(id: string, campo: CampoPly): void {
  * ⚠️ Uniforme y con semilla fija, **no** «las más densas primero». Quedarse con las de
  * mayor sigma parece mejor y cambia lo que el campo dice: la atenuación que se ve dejaría
  * de ser proporcional a la que se midió, y encender dos capas ya no sumaría bien. Un
- * muestreo uniforme escala la suma entera por un factor conocido.
+ * muestreo uniforme escala la suma entera por un factor conocido, que devuelve `reparte`.
+ *
+ * ⚠️ **Al azar, no «una de cada tres».** El campo viene ordenado por filas del CBCT: una de cada tres
+ * separa las gaussianas en un eje y las deja pegadas en los otros dos.
  */
 function _muestrea(n: number, tope: number): Int32Array | null {
   if (n <= tope) return null;
-  const paso = n / tope;
   const idx = new Int32Array(tope);
-  for (let i = 0; i < tope; i++) idx[i] = Math.floor(i * paso);
+  let s = 1;
+  for (let j = 0, i = 0; i < tope; j++) {
+    // mulberry32: tres líneas y la misma muestra siempre.
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    // De las que quedan por ver se toma cada una con la probabilidad justa: salen `tope`, sin repetir.
+    if (((t ^ (t >>> 14)) >>> 0) / 2 ** 32 * (n - j) < tope - i) idx[i++] = j;
+  }
   return idx;
+}
+
+/** Con cuántas gaussianas se dibuja un campo de densidad, a qué distancia y con cuánto tejido cada una. */
+function _reparto(campo: CampoPly, ganancia: number): Reparto {
+  const columna = (c: string, idx: Int32Array | null): ArrayLike<number> =>
+    idx ? Float32Array.from(idx, (j) => campo.columnas[c]![j]!) : campo.columnas[c]!;
+  const muestra = _muestrea(campo.n, MUESTRA_REJILLA);
+  const paso = mideRejilla(['x', 'y', 'z'].map((c) => columna(c, muestra)));
+  if (paso) return reparte(campo.n, paso, TOPE_PRIMITIVAS, ALFA_MINIMA / ganancia);
+  // Sin rejilla no se sabe qué trozo ocupa cada una: se cuenta el cubo que la separa de su vecina.
+  const idx = _muestrea(campo.n, TOPE_PRIMITIVAS);
+  const cuantas = idx ? idx.length : campo.n;
+  const pos = new Float32Array(cuantas * 3);
+  ['x', 'y', 'z'].forEach((c, k) => {
+    const v = columna(c, idx);
+    for (let i = 0; i < cuantas; i++) pos[i * 3 + k] = v[i]!;
+  });
+  const { vecino, cobertura } = mideEspaciado(pos, cuantas);
+  return { cuantas, separacion: cobertura, grosor: cobertura > 0 ? vecino ** 3 / cobertura ** 2 : 0 };
 }
 
 export class Splats {
@@ -399,7 +422,13 @@ export class Splats {
         `La capa \`${id}\` no trae x/y/z/density: no es un campo de este perfil.`,
       );
     }
-    const idx = _muestrea(campo.n, TOPE_PRIMITIVAS);
+    // ⚠️ **Se cubre el eje MÁS separado, no el vecino más próximo.** Un CBCT trae cortes
+    // más gruesos que su píxel —0,6 mm frente a 0,3 en el caso de agosto— y con el vecino
+    // más próximo quedaba una franja vacía entre corte y corte: el hueso se veía rayado.
+    // El splat es redondo, así que en el corte se dibuja más ancho de lo que haría falta:
+    // el hueso sale algo más suave, que es justo lo que se busca en un tejido translúcido.
+    const { cuantas, separacion, grosor } = _reparto(campo, ganancia);
+    const idx = _muestrea(campo.n, cuantas);
     const m = idx ? idx.length : campo.n;
     const pos = new Float32Array(m * 3);
     const sigma = new Float32Array(m);
@@ -414,28 +443,10 @@ export class Splats {
       sigma[i] = density[j]!;
       radio[i] = s0 ? s0[j]! : 0;
     }
-    // El tamaño DE DIBUJO: el mayor entre el declarado y el espaciado de la nube. Ver
-    // `TAMANO_POR_ESPACIADO` — con el declarado a secas no se solapa nada y se ve como
-    // polvo. Se mide DESPUÉS de muestrear, sobre lo que de verdad se va a dibujar:
-    // muestrear separa las gaussianas y el espaciado del original ya no valdría.
-    //
-    // ⚠️ **Se cubre el eje MÁS separado, no el vecino más próximo.** Un CBCT trae cortes
-    // más gruesos que su píxel —0,6 mm frente a 0,3 en el caso de agosto— y con el vecino
-    // más próximo quedaba una franja vacía entre corte y corte: el hueso se veía rayado.
-    // El splat es redondo, así que en el corte se dibuja más ancho de lo que haría falta:
-    // el hueso sale algo más suave, que es justo lo que se busca en un tejido translúcido.
-    //
-    // ⚠️ **Y lo que se agranda el splat se devuelve en alfa**, para que la luz que llega
-    // al lienzo siga siendo la que se calibró con `GANANCIA_DISPLAY`. En aditivo cada
-    // píxel suma tantos splats como lo cubren, y eso crece con el área del splat: sin la
-    // compensación, un CBCT de cortes gruesos se vería más denso que uno fino, que es
-    // justo lo contrario de lo que dice el dato. Ver `EXPONENTE_COMPENSACION`.
-    const { vecino, cobertura } = mideEspaciado(pos, m);
-    const minimo = cobertura * TAMANO_POR_COBERTURA;
+    // El tamaño DE DIBUJO: el mayor entre el declarado y el espaciado de lo que se dibuja. Con el
+    // declarado a secas no se solapa nada y se ve como polvo.
+    const minimo = separacion * TAMANO_POR_COBERTURA;
     for (let i = 0; i < m; i++) radio[i] = Math.max(radio[i]!, minimo);
-    // Respecto al tamaño con que se calibró la ganancia: el del vecino más próximo.
-    const calibrado = vecino * TAMANO_POR_ESPACIADO;
-    const compensa = minimo > calibrado ? (calibrado / minimo) ** EXPONENTE_COMPENSACION : 1;
 
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(pos, 3));
@@ -447,7 +458,7 @@ export class Splats {
         uniforms: {
           tono: { value: tono },
           ganancia: { value: ganancia },
-          cobertura: { value: compensa },
+          grosor: { value: grosor },
           // Lo pone `sincroniza` en cada fotograma: depende del alto del lienzo y del
           // `fov`, y los dos cambian —al redimensionar y al aplicar una vista guardada—.
           escala: { value: 1000.0 },
