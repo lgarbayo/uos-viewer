@@ -18,7 +18,7 @@ import { leeInferencias, type InferenciaClinica } from '../uos/Inferencia';
 import type { Manifiesto, Visita } from '../uos/Manifest';
 import type { Reparo, UosLoader } from '../uos/UosLoader';
 import { visitasDe } from '../uos/Visitas';
-import type { Camara } from './Escena';
+import { FOV_GRADOS, type Camara } from './Escena';
 import { coloca, mueveCamara, type Colocacion, type MarcosDeVisita } from './Marcos';
 import { leeSegmentaciones, type Margen, type FronteraPieza, type Segmentacion } from './Segmentacion';
 import type { InfoApariencia, InfoEscaner, InfoHueso, InfoRaices, Visor } from './Visor';
@@ -84,7 +84,7 @@ export interface Caso extends Abierto {
   readonly vistas: readonly VistaJSON[];
   /**
    * Las vistas POR PIEZA, plegadas en su diente del odontograma: la del 24 se busca en el
-   * 24, no en una lista de dieciocho botones donde catorce dicen «Pieza NN».
+   * 24, no en una lista de dieciocho botones donde catorce dicen «Pieza NN». Ver `entreVecinas`.
    */
   readonly vistaDePieza: ReadonlyMap<number, VistaJSON>;
   /** Las que NO son de una pieza: oclusal, frontal, vestibulares. Van siempre a la vista. */
@@ -210,7 +210,7 @@ export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
   const generales: VistaJSON[] = [];
   for (const v of vistas) {
     const fdi = Number(/pieza_(\d\d)(?!\d)/.exec(v.id)?.[1]);
-    if (fdi && !vistaDePieza.has(fdi)) vistaDePieza.set(fdi, v);
+    if (fdi && !vistaDePieza.has(fdi)) vistaDePieza.set(fdi, { ...v, camera: entreVecinas(v.camera) });
     else generales.push(v);
   }
 
@@ -264,6 +264,21 @@ export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
     frontera: conFrontera?.frontera ? { id: conFrontera.id, piezas: conFrontera.frontera } : null,
     margen: conMargen?.margen ? { id: conMargen.id, margen: conMargen.margen } : null,
   };
+}
+
+/**
+ * Lo menos que abarca de alto la vista de una pieza, en mm.
+ *
+ * ⚠️ El emisor la encuadra al ras del diente: de 11 a 21 mm en los casos de prueba. Así de cerca cada
+ * gaussiana ocupa decenas de píxeles y el diente sale borroso. A 40 mm se ve nítido y entre sus vecinos.
+ */
+const ALTO_PIEZA = 40;
+
+/** La cámara guardada de una pieza, más atrás si se pega demasiado. Mira lo mismo y desde el mismo lado. */
+export function entreVecinas(c: Camara): Camara {
+  const mira = new Vector3().fromArray(c.target), atras = new Vector3().fromArray(c.position).sub(mira);
+  const minima = ALTO_PIEZA / 2 / Math.tan((c.fov ?? FOV_GRADOS) * Math.PI / 360);
+  return { ...c, position: mira.add(atras.setLength(Math.max(atras.length(), minima))).toArray() };
 }
 
 /**

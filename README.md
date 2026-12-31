@@ -393,6 +393,10 @@ avisa en la consola. Un test comprueba las anclas contra la biblioteca instalada
 dibujarse un borde: el contorno de un diente cae en el margen gingival, que es justo lo que
 interesa mirar.
 
+**Y la cámara va a la vista que el emisor guardó para esa pieza, sin pegarse.** El emisor la encuadra
+al ras del diente, y tan cerca las gaussianas son manchas. Si abarca menos de 40 mm de alto, el visor
+se aleja hasta ahí (`Caso.entreVecinas`): el diente sale nítido y entre sus vecinos.
+
 **Y `Splats` conserva la geometría de la apariencia, invisible**, para dos cosas que el
 rasterizador no da: la caja de encuadre y el pase de selección contra `region_id`. El
 rasterizador reordena las gaussianas por dentro, así que un índice suyo no es el nuestro.
