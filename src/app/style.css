@@ -394,25 +394,46 @@ code { color: var(--acento); }
 .dos .tarjeta.con-pieza { height: min(17rem, 24vh); display: grid; align-content: start;
   grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.6rem; }
 
-/* --- la pieza en una pantalla estrecha ----------------------------------- */
+/* --- una pantalla estrecha ----------------------------------------------- */
 /* La tarjeta y los cortes van cada uno en su sitio, como si no los envolviera nada. En un móvil no caben
-   uno al lado del otro: se apilan y se desplazan juntos. Los cortes, primero: debajo de la tarjeta, que
-   mide varias pantallas, no los encontraría nadie. */
+   uno al lado del otro: se apilan y se desplazan juntos. */
 .de-la-pieza { display: contents; }
 @media (max-width: 640px) {
-  #lados:not(.dos) .de-la-pieza { display: grid; gap: .6rem; position: fixed; z-index: 16;
-    left: .9rem; right: .9rem; bottom: calc(var(--alto-carta, 7rem) + .8rem);
-    max-height: calc(100vh - var(--alto-carta, 7rem) - 10.6rem);
-    overflow-y: auto; overscroll-behavior: contain; }
-  /* Con tres esquinas, la tarjeta llegaría a la tercera, que le taparía la ✕. */
-  #lados:not(.dos) .columna:has(.ar3) .de-la-pieza {
-    max-height: calc(100vh - var(--alto-carta, 7rem) - 13.9rem); }
-  #lados:not(.dos) .tarjeta, #cortes { position: relative; inset: auto; max-height: none; }
-  #lados:not(.dos) .tarjeta.con-pieza { width: auto; }
-  #cortes { order: -1; }
-  /* Quedaría debajo, asomando por las rendijas. */
-  #lados:not(.dos) .columna:has(.con-pieza) .procedencia { visibility: hidden; }
+  /* Con las dos arcadas en la misma fila, los números se pisan. La leyenda encoge para que la carta no crezca,
+     y en una pantalla muy baja se desplaza. */
+  #odontograma { max-height: 45dvh; overflow-y: auto; }
+  #odontograma .fila > .arcada { flex-basis: 100%; }
+  #odontograma .dientes { gap: .15rem; }
+  #odontograma .leyenda { font-size: .9em; line-height: 1.35; }
+
+  /* Lo que en una pantalla ancha flota por las esquinas, aquí se taparía. Va en columna, entre la barra y la
+     carta, y cada cosa ocupa lo que dejan las demás. */
+  #lados:not(.dos) { position: fixed; inset: 3.9rem 0 var(--alto-carta, 7rem); display: flex;
+    flex-direction: column; align-items: flex-end; gap: .4rem; padding: .7rem .9rem .8rem; }
+  #lados:not(.dos) :is(.columna, .cabecera) { display: contents; }
+  #lados:not(.dos) :is(.comun, .dock, .procedencia) { position: static; }
   .columna:has(.vistas-corte) .montaje { inset: 0; }
+
+  /* Las vistas, en una fila que se desplaza: su nombre y su número los pone quien hizo el fichero. */
+  #lados:not(.dos) .comun { align-self: stretch; max-width: none; }
+  #lados:not(.dos) #vistas-barra { justify-self: stretch; flex-wrap: nowrap; overflow-x: auto;
+    margin: 0 -.9rem; padding: 0 .9rem; scrollbar-width: thin; }
+  #lados:not(.dos) #vistas-barra button { flex: none; }
+
+  /* Las esquinas, en otra. La cuenta baja debajo del nombre si no cabe a su lado. */
+  #lados:not(.dos) .cabecera nav { display: flex; gap: .3rem; }
+  #lados:not(.dos) .dock { flex-wrap: wrap; align-content: start; gap: 0 .45rem; padding: .4rem .6rem;
+    letter-spacing: .03em; text-align: left; }
+
+  /* Los cortes, primero: debajo de la tarjeta, que mide varias pantallas, no los encontraría nadie. */
+  #lados:not(.dos) .de-la-pieza { display: grid; gap: .6rem; align-self: stretch; margin-top: auto;
+    z-index: 16; overflow-y: auto; overscroll-behavior: contain; }
+  #lados:not(.dos) .de-la-pieza:not(:has(.con-pieza)) { flex-shrink: 0; }
+  #lados:not(.dos) .tarjeta, #cortes { position: relative; inset: auto; width: auto; max-height: none;
+    overflow: visible; overflow-wrap: anywhere; }
+  #cortes { order: -1; }
+  /* Las dos cosas no caben. */
+  #lados:not(.dos) .columna:has(.con-pieza) .procedencia { display: none; }
 }
 
 /* --- modales ------------------------------------------------------------- */
