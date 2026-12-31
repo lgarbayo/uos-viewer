@@ -15,10 +15,38 @@ npm run sintetico    # escribe casos inventados en casos-sinteticos/, para abrir
 npm run catalogo     # vuelve a sacar los nombres de la ficha de las tablas del formato (ver más abajo)
 ```
 
-## Cómo se ve
+## Cómo se ve: un paciente que no existe
 
-Las capturas de más abajo son de casos inventados. Las de la vista general se están rehaciendo con un
-paciente simulado: así enseñar el visor no obliga a enseñar la boca de nadie.
+![La arcada del caso de ejemplo girando en el visor, en modo oscuro](docs/medios/ejemplo-orbita.gif)
+
+Es un paciente simulado: así, enseñar el visor no obliga a enseñar a ningún paciente. Su `.uos` lo ha
+escrito el programa de verdad, [agentic-smart-health](https://github.com/ANFAIA/agentic-smart-health),
+como el de cualquier caso: ha recibido un escaneo, un CBCT, cinco fotos, un informe y una ficha.
+
+| Es de verdad | Es inventado |
+|---|---|
+| **La forma de las coronas y de la encía.** Son escaneos de personas, de [Poseidon3D](https://zenodo.org/records/15608906), un conjunto público. La arcada de arriba y la de abajo son de dos personas distintas | **Las raíces, el hueso y el CBCT.** Los hace un [simulador](https://github.com/ANFAIA/agentic-smart-health/blob/develop/docs/research/registro-simulado.md) |
+| | **El color.** El programa lo saca de las fotos, y las fotos están hechas por ordenador |
+| | **El informe y la ficha**, escritos para esto |
+
+Lo demás lo ha puesto el programa, también lo que está mal:
+
+- **El número de cada diente** lo pone un modelo. Acierta los quince, pero a la 28 le mete encía de detrás:
+  por eso esa muela sale mal pintada y lleva un `!` en el odontograma.
+- **El CBCT se coloca solo sobre el escaneo.** Aquí se sabe cuál era su sitio, porque el paciente es
+  inventado: se aparta 0,2 mm de mediana, y 0,5 en el peor punto. En una persona eso no se sabe.
+- **«Raíces» enseña también trozos de los dientes de abajo.** El CBCT es con la boca cerrada, y cada punto
+  recibe el número de la corona escaneada más cercana.
+
+| Modo oscuro | Modo claro |
+|---|---|
+| ![Vista frontal en modo oscuro, con el panel «Qué se ve»](docs/medios/ejemplo-visor-oscuro.png) | ![La misma vista en modo claro](docs/medios/ejemplo-visor-claro.png) |
+| **Pieza 11 aislada** desde el odontograma, con su ficha | **Vista oclusal** |
+| ![La pieza 11 aislada y su ficha clínica](docs/medios/ejemplo-pieza-11.png) | ![Vista oclusal de la arcada superior](docs/medios/ejemplo-oclusal.png) |
+
+El contenedor pesa 206 MB y no está en el repositorio. El GIF se hace fotograma a fotograma desde el
+lienzo del visor, no grabando la pantalla: así el orden de los splats está asentado en cada uno. Quien
+use estas imágenes tiene que citar el conjunto: ver [Licencia](#licencia).
 
 ## Español e inglés
 
@@ -586,6 +614,18 @@ modelo vive en `derived/`, que es desmontable por diseño.
 
 MIT. El formato es un borrador abierto; una implementación de referencia que no se pueda
 copiar no sirve de referencia.
+
+**Las imágenes `docs/medios/ejemplo-*` tienen otra condición: hay que citar de dónde salen.** Las coronas y
+la encía son de Poseidon3D, de Tibor Kubík y Michal Španěl, con licencia
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es). La cita que piden es ésta:
+
+> T. Kubík y M. Španěl, *LMVSegRNN and Poseidon3D: Addressing Challenging Teeth Segmentation Cases in 3D
+> Dental Surface Orthodontic Scans*, Bioengineering 11(10), 1014, 2024.
+> [doi:10.3390/bioengineering11101014](https://doi.org/10.3390/bioengineering11101014). Datos:
+> <https://zenodo.org/records/15608906>.
+
+**Están modificadas.** De sus arcadas `000128` y `000101` se ha quitado el zócalo, se han juntado como si
+fueran de una misma boca y se les ha añadido ruido de escáner, color, raíces y hueso.
 
 ## Compatibilidad del complete case de octubre de 2026
 
