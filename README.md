@@ -195,7 +195,8 @@ Un `.uos` puede traer varias visitas (`visits[]`), y dos ficheros pueden ser de 
 los dos casos el visor enseña dos a la vez, la más antigua a la izquierda:
 
 - **Un contenedor con varias visitas** se abre ya con las dos últimas.
-- **Dos ficheros** se sueltan a la vez en la ventana, o se abre uno y se pulsa «poner otro al lado».
+- **Dos ficheros** se sueltan a la vez en la ventana, o se abre uno y se pulsa «poner otro al lado». En un
+  móvil ese botón no está, porque dos modelos no caben.
 
 ![Dos visitas del caso sintético con la pieza 16 elegida. En la segunda falta el 26](docs/medios/sintetico-dos-visitas.png)
 
