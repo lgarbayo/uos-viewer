@@ -12,6 +12,7 @@ npm install
 npm run dev          # arrastra un .uos a la ventana, o dos para verlos lado a lado
 npm test             # los tests del lector (ver más abajo)
 npm run sintetico    # escribe casos inventados en casos-sinteticos/, para abrirlos
+npm run catalogo     # vuelve a sacar los nombres de la ficha de las tablas del formato (ver más abajo)
 ```
 
 ## Cómo se ve: el caso de noviembre
@@ -247,6 +248,72 @@ no salen nunca como alineados**.
   porque el formato no dice cuáles son la misma. Si no hay ninguna, cada visita sale encuadrada por su
   cuenta, y se dice.
 
+## La ficha del caso y lo que le falta
+
+Un `.uos` puede traer `clinical/record.json` (extensión `uos_record` 1.0): por qué viene el paciente, su
+salud, cómo está cada diente, los tratamientos y lo que se le pide al laboratorio. Lo escribe una
+persona. Si viene, sale una esquina más, «Ficha del caso». Si no, el visor queda como estaba.
+
+**El visor sólo la lee.** Ni calcula, ni completa, ni opina.
+
+![La ficha de un caso inventado: para qué se envía, qué le falta y lo que dice](docs/medios/sintetico-ficha.png)
+
+**Arriba, qué falta.** Primero lo que bloquea el envío, luego lo que sólo avisa y al final lo que no se
+pudo comprobar, porque depende de una pregunta que nadie contestó. Cada hueco dice de qué diente o de
+qué encargo es, y quién lo pide. La lista no es del visor: la calculó el programa que escribió el caso.
+Es una **propuesta que ningún dentista ha revisado**, y encuentra huecos, no errores. El panel lo dice.
+
+**Debajo, los datos por grupos**, cada uno con quién lo puso (dentista, higienista…, nunca un nombre) y
+cuándo. «No tiene alergias» y «nadie se lo preguntó» son lo contrario para quien trata al paciente, así
+que cada estado tiene su signo, su palabra y su borde, además del color:
+
+| | Qué quiere decir |
+|---|---|
+| ∅ no lo tiene | se preguntó o se miró, y no lo tiene |
+| ? no se sabe | se preguntó y nadie supo contestar |
+| … no se preguntó | nadie lo preguntó ni lo miró |
+| □ en blanco | nadie ha contestado. Estas preguntas salen plegadas al final de cada grupo |
+
+**En la tarjeta de cada diente** la ficha tiene su propio bloque, aparte del informe y de lo que propuso
+un modelo. Lo que se dijo de toda la boca o de su zona va señalado como tal. Y si de un diente no dice
+nada, el bloque lo dice: no quiere decir que esté sano.
+
+![La tarjeta de la pieza 16: arriba, lo que dice el informe, y debajo, en su bloque, lo que dice la ficha](docs/medios/sintetico-ficha-pieza.png)
+
+**Cuándo no se enseña ni un dato.** El texto de `conventions` fija el signo de la encía: positivo es
+retirada. Con otro texto, el mismo número puede querer decir lo contrario, y la norma obliga a rechazar
+la ficha. Tampoco se enseña si es de otra versión, si no tiene la forma del formato o si su huella no es
+la del manifiesto. Se dice por qué, en el panel y en los reparos, y el resto del caso se abre igual.
+
+**Lo que se enseña con cuidado:**
+
+- **Un texto sin revisar sale plegado**, y avisa de que puede nombrar a alguien. Lo mismo con cualquier
+  cosa escrita a mano que no se reconoce. Todo se pinta como texto, nunca como HTML.
+- **Una anotación personal** no debería viajar. Si aparece, no se enseña y se avisa. Igual con lo que
+  propuso un modelo, que va en `derived/`.
+- **Una nota sin su escala** no se enseña: un 2 de movilidad no es lo mismo en todas. La norma no la
+  admite, y el resto de la ficha se lee igual.
+- **Un fichero que el caso no declara** no se nombra: su nombre puede llevar el del paciente.
+- **Un campo que este visor no conoce** sale con su nombre tal cual, y se dice que no lo conoce.
+
+**Los nombres de los campos y de los valores salen de las tablas del formato**, no están copiados a mano.
+`npm run catalogo -- /ruta/a/agentic-smart-health` las lee y escribe `src/uos/catalogo-ficha.json`, que no
+se edita. Los nombres de los grupos en español sí están en el visor, porque las tablas sólo los traen en
+inglés. Y en inglés una opción sale con su código (`implant crown`), que es lo único que hay.
+
+**Lo que no hace, a propósito:**
+
+- **No busca huecos.** Los apunta el programa que escribe el caso, antes de enviarlo. Si a él se le pasó
+  uno, el visor no lo echa de menos.
+- **No enseña los códigos** de `vocabulary` (SNOMED CT, LOINC…), porque nadie de terminología los ha
+  revisado, ni pone enlaces a quien pide cada dato: de esta página no se sale.
+- **No junta la ficha con el informe.** Si dicen cosas distintas de un diente, se ven las dos.
+
+**Límites:**
+
+- Hay una ficha por contenedor. Con dos visitas, en la otra se dice que no es la suya.
+- Una pieza que la segmentación no trae no se puede elegir, así que lo suyo se lee en el panel.
+
 ## Estado frente al §11 del spec
 
 Lo implementado es el **§11.1 (pipeline de carga)** y los pasos **1 y 3 del §11.2**. Lo
@@ -270,6 +337,7 @@ demás está por hacer y aquí queda escrito cuál es cuál, para que nadie lo d
 | **4. Overlays** — MPR, clip planes, mediciones, anotaciones | **en parte**: los tres cortes de la pieza elegida, sin moverlos ni medir |
 | Picking semántico → código FDI, con resaltado de la pieza | **sí**, por gaussiana (`region_id`) |
 | Timeline dual, entre visitas: la misma vista en dos, lado a lado | **sí**, sin calcular diferencias |
+| Ficha del caso (`clinical/record.json`, extensión `uos_record`) | **sí**, sólo leerla |
 | Timeline dual, dentro de una sesión: cursor de señal | no |
 | MPR sincronizado · deep-links | no |
 | `SignalLoader` · `DerivedLoader` | no |
@@ -530,9 +598,14 @@ el visor:
   sueltos.
 - Uno con dos visitas registradas entre sí, y el mismo sin registrar. En la segunda falta una muela.
 - `sintetico-revision.uos`, esa segunda visita en un fichero aparte, para abrirla junto al primero.
+- `sintetico-ficha.uos`, el primero con una ficha del caso inventada, enviado para una segunda opinión.
 
 El generador escribe también esa serie DICOM (`tests/sintetico/dicom.ts`), con un
 nombre de paciente inventado que los tests buscan en todo lo que sale del lector.
+
+Con el repositorio del formato a mano, `UOS_FORMATO=/ruta/a/agentic-smart-health npm test` comprueba
+además que los nombres de la ficha están al día con sus tablas, y lee las tres fichas de prueba del
+escritor de referencia.
 
 ## Y qué NO es
 
