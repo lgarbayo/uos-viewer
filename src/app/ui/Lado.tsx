@@ -14,6 +14,7 @@ import { VisorLiberado, type Visor } from '../Visor';
 import { Ficha, type Seleccion } from './Ficha';
 import { useIdioma, type Idioma } from './idioma';
 import { PanelCortes } from './PanelCortes';
+import { EsquinaFicha } from './PanelFichaCaso';
 import { Portada } from './Portada';
 import { Procedencia } from './Procedencia';
 import type { Tema } from './useTema';
@@ -25,7 +26,7 @@ export interface Cargado {
   readonly caso: Caso;
 }
 
-export type IdModal = 'contenedor' | 'clinico';
+export type IdModal = 'contenedor' | 'clinico' | 'ficha';
 
 const es = {
   queSeVe: 'Qué se ve',
@@ -140,6 +141,9 @@ export function Lado({
 
   const fuera = caso?.uos.porPrioridad.filter((a) => a.external).length ?? 0;
   const revisiones = caso?.clinico?.review.reasons.length ?? 0;
+  // También sin informe transcrito, si un modelo propuso medidas: no caben en la ficha de ninguna
+  // pieza y sin esta esquina no se verían.
+  const hayClinico = caso !== null && (caso.clinico !== null || caso.inferencias.some((i) => i.medidas.length > 0));
   return (
     <section className="columna">
       <div className="montaje" ref={montaje} onClick={alClicar}
@@ -154,14 +158,14 @@ export function Lado({
               onClick={() => alAbrirModal(clave, 'contenedor')}>
               {t.contenedor} <span className="cuenta">{caso.uos.porPrioridad.length}{fuera > 0 && t.fuera(fuera)}</span>
             </button>
-            {/* También sin informe transcrito, si un modelo propuso medidas: no caben en la ficha de
-                ninguna pieza y sin esta esquina no se verían. */}
-            {(caso.clinico || caso.inferencias.some((i) => i.medidas.length > 0)) && (
+            {hayClinico && (
               <button className="dock ar2" onClick={() => alAbrirModal(clave, 'clinico')}>
                 {t.clinico} <span className="cuenta">{t.piezas(caso.clinico?.teeth.length ?? 0)}
                   {revisiones > 0 && t.revision(revisiones)}</span>
               </button>
             )}
+            {caso.ficha && <EsquinaFicha ficha={caso.ficha} puesto={hayClinico ? 'ar3' : 'ar2'}
+              alPulsar={() => alAbrirModal(clave, 'ficha')} />}
           </nav>
         )}
       </header>

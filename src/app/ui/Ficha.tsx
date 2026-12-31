@@ -1,16 +1,21 @@
 /**
  * La ficha de la pieza seleccionada, FLOTANDO sobre el lienzo, junto a donde se mira.
  *
- * De dónde viene cada mitad va escrito: la geometría la segmentó un modelo (Layer 3) y lo
- * clínico lo dice un informe que firmó una persona (Layer 1). Son dos fuentes con dos
- * regímenes distintos, y presentarlas juntas sin decirlo las igualaría.
+ * De dónde viene cada parte va escrito: la geometría la segmentó un modelo (Layer 3), lo
+ * clínico lo dice un informe que firmó una persona (Layer 1) y lo de la ficha del caso lo
+ * escribió alguien a mano. Son fuentes distintas, y presentarlas juntas sin decirlo las
+ * igualaría: cada una va en su bloque.
  */
 
 import { avisoDeFrontera, type MetaSegmentacion } from '../../uos/Derivados';
+import { deLaPieza } from '../../uos/FichaCaso';
+import { visitasDe } from '../../uos/Visitas';
 import type { Caso } from '../Caso';
 import { margenDePieza, type FronteraPieza } from '../Segmentacion';
+import { DatosFicha, PorEncargo } from './DatosFicha';
 import { FichaClinica, FilasClinicas } from './FichaClinica';
 import { useIdioma, type Idioma } from './idioma';
+import { FraseHueco } from './PanelFichaCaso';
 
 export type Seleccion =
   | { readonly tipo: 'ninguna' }
@@ -35,6 +40,15 @@ const es = {
   noDeclarado: 'no declarado',
   saleDe: 'sale de',
   sinResolver: 'el emisor no identifica de qué documento sale',
+  enLaFicha: 'Ficha del caso',
+  aparte: 'no es el informe, ni lo propuso un modelo',
+  deSuZona: 'Dicho de toda la boca o de su zona:',
+  deSuEncargo: 'lo demás de su encargo',
+  faltaDeElla: 'Falta de esta pieza:',
+  nadaEnLaFicha: 'La ficha no dice nada de esta pieza. No quiere decir que esté sana: está en blanco.',
+  loDemas: 'Lo que no sale aquí no consta de esta pieza. No quiere decir que esté sana.',
+  fichaRechazada: 'La ficha no se enseña. El porqué está en la esquina «Ficha del caso».',
+  fichaDeOtra: 'La ficha que trae el contenedor es de otra visita.',
 };
 
 const TEXTOS: Record<Idioma, typeof es> = {
@@ -57,6 +71,15 @@ const TEXTOS: Record<Idioma, typeof es> = {
     noDeclarado: 'not declared',
     saleDe: 'comes from',
     sinResolver: 'the emitter does not identify which document it comes from',
+    enLaFicha: 'Dental record',
+    aparte: 'it is not the report, and no model proposed it',
+    deSuZona: 'Said of the whole mouth or of its area:',
+    deSuEncargo: 'the rest of its order',
+    faltaDeElla: 'Missing about this tooth:',
+    nadaEnLaFicha: 'The record says nothing about this tooth. That does not mean it is healthy: it is blank.',
+    loDemas: 'Whatever is not here is not on record for this tooth. That does not mean it is healthy.',
+    fichaRechazada: 'The record is not shown. The “Dental record” corner says why.',
+    fichaDeOtra: 'The record in this container belongs to another visit.',
   },
 };
 
@@ -99,7 +122,7 @@ export function Ficha({ caso, seleccion, alCerrar }: Props) {
   const datosFrontera = frontera?.piezas.get(fdi);
   const lineaMargen = margen ? margenDePieza(margen.margen, fdi, idioma) : null;
   return (
-    <div className="tarjeta con-pieza">
+    <div className={`tarjeta con-pieza${caso.ficha ? ' con-ficha' : ''}`}>
       <button className="cerrar" title={t.verArcada} onClick={alCerrar}>✕</button>
       <div>
         <p className="pieza-fdi">FDI <b>{fdi}</b></p>
@@ -108,6 +131,7 @@ export function Ficha({ caso, seleccion, alCerrar }: Props) {
           ? <div><FichaClinica fdi={fdi} pieza={p} segmentada /></div>
           : <p className="nota">{t.sinInforme}</p>}
       </div>
+      <DeLaFicha caso={caso} fdi={String(fdi)} />
       {/* Lo que dice un modelo, en su propio bloque: nunca dentro de lo transcrito. */}
       <div>
         {caso.inferencias.map((inf) => inf.piezas.has(String(fdi)) && (
@@ -127,6 +151,37 @@ export function Ficha({ caso, seleccion, alCerrar }: Props) {
             : <span className="sinver">{t.capaNoDeclarada}</span>}</p>
           : <p className="nota sinver">{t.noSegmentada}</p>}
       </div>
+    </div>
+  );
+}
+
+/** Lo que la ficha del caso dice de la pieza, en su propio bloque. */
+function DeLaFicha({ caso: { ficha, manifiesto, visita }, fdi }: { caso: Caso; fdi: string }) {
+  const t = TEXTOS[useIdioma()];
+  if (!ficha) return null;
+  const deOtra = visitasDe(manifiesto).length > 1 && ficha.visita !== visita?.id;
+  const titulo = <p className="nota"><b>{t.enLaFicha}</b> · {t.aparte}</p>;
+  if (ficha.rechazo || deOtra) {
+    return <div className="de-la-ficha">{titulo}
+      <p className="nota sinver">{ficha.rechazo ? t.fichaRechazada : t.fichaDeOtra}</p></div>;
+  }
+  const { suyo, deSuZona, deSuEncargo } = deLaPieza(ficha.datos, fdi);
+  // Un hueco puede ser de muchas piezas a la vez: aquí, sólo lo de ésta.
+  const huecos = ficha.huecos.map((h) => ({ ...h,
+    targets: h.targets.filter((l) => l.tooth === fdi && !l.supernumerary) })).filter((h) => h.targets.length);
+  return (
+    <div className="de-la-ficha">
+      {titulo}
+      <DatosFicha datos={suyo} dicho={{ fdi }} />
+      {deSuEncargo.length > 0 && (
+        <details><summary className="nota">{t.deSuEncargo}</summary><PorEncargo datos={deSuEncargo} /></details>
+      )}
+      {deSuZona.length > 0 && <><p className="nota">{t.deSuZona}</p><DatosFicha datos={deSuZona} /></>}
+      {huecos.length > 0 && <>
+        <p className="nota">{t.faltaDeElla}</p>
+        <ul>{huecos.map((h, i) => <li key={i}><FraseHueco hueco={h} fdi={fdi} /></li>)}</ul>
+      </>}
+      <p className="nota">{suyo.length + deSuZona.length ? t.loDemas : t.nadaEnLaFicha}</p>
     </div>
   );
 }
