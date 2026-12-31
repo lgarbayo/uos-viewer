@@ -112,6 +112,8 @@ export interface Manifiesto {
   readonly created: string;
   readonly generator: Readonly<Record<string, string>>;
   readonly phi_state: EstadoPHI;
+  /** Para qué se emitió este contenedor: `treatment`, `lab_manufacturing`… */
+  readonly purpose_of_use?: string | null;
   readonly subject: { readonly pseudonym: string; readonly fhir_patient?: string | null };
   /** Qué se hizo para quitar la identidad. Las opciones, con los nombres de DICOM PS3.15. */
   readonly deidentification?: {

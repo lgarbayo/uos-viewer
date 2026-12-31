@@ -13,6 +13,7 @@ import {
   escribeUos, NOMBRES, sha256, type AssetSintetico, type DescripcionUos, type Nombres,
 } from './contenedor';
 import { descriptorDe, serieSintetica, type OpcionesSerie } from './dicom';
+import { assetFicha, EXTENSION_FICHA } from './ficha';
 import { apariencia, campoCbct, compuesto, type CapaSintetica } from './gaussianas';
 
 export const MARCO_ESCANER = 'frame.ios_master';
@@ -60,6 +61,8 @@ export interface OpcionesCaso {
   readonly aEscaner?: Matrix4;
   readonly seudonimo?: string;
   readonly caso?: string;
+  /** `clinical/record.json`: un objeto, o el texto tal cual si lo que se prueba es que esté roto. */
+  readonly ficha?: object | string;
   /** Una segunda visita dentro del mismo contenedor. */
   readonly segunda?: OpcionesSegunda;
   /** Para romper algo a propósito justo antes de escribir. */
@@ -110,10 +113,12 @@ export async function casoSintetico(o: OpcionesCaso = {}): Promise<Uint8Array> {
       { name: n.extInferencia, version: '1.0', schema_id: n.inferencia,
         description: 'lo que propuso un modelo' },
       { name: n.extCampo, version: '1.0', description: 'el descriptor de cada capa de gaussianas' },
+      ...(o.ficha ? [EXTENSION_FICHA] : []),
     ],
     assets: [
       ...tomas.flatMap((t) => [...capasDeGaussianas(t, n, o), ...clinicos(t, n)]),
       ...(o.cbct ? [volumen({ ...o.serie, arcada: a }, primera.visita.id, o.cbct === 'fuera')] : []),
+      ...(o.ficha ? [assetFicha(o.ficha, primera.visita.id, MARCO_ESCANER)] : []),
     ],
   };
   return escribeUos(o.cambia ? o.cambia(d) : d);

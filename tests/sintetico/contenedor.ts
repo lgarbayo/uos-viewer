@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 
 import type {
-  ClaseAsset, Extension, Manifiesto, ParteAsset, Registro, Visita,
+  ClaseAsset, EstadoPHI, Extension, Manifiesto, ParteAsset, Registro, Visita,
 } from '../../src/uos/Manifest';
 import { escribeZip } from '../../src/uos/Zip';
 
@@ -81,6 +81,9 @@ export interface DescripcionUos {
   readonly extensiones?: readonly Extension[];
   readonly exigidas?: readonly string[];
   readonly caso?: string;
+  /** Lo que declaran `purpose_of_use` y `phi_state`. */
+  readonly destino?: string;
+  readonly phi?: EstadoPHI;
 }
 
 export const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
@@ -101,7 +104,8 @@ export async function escribeUos(d: DescripcionUos): Promise<Uint8Array> {
     case_id: d.caso ?? 'urn:uuid:00000000-0000-4000-8000-000000000001',
     created: '2026-01-01T00:00:00+00:00',
     generator: { name: 'uos-viewer/tests/sintetico', version: '1' },
-    phi_state: 'anonymized',
+    phi_state: d.phi ?? 'anonymized',
+    ...(d.destino ? { purpose_of_use: d.destino } : {}),
     subject: { pseudonym: d.seudonimo },
     canonical_frame: marco(d.marcos[0]!),
     frames: d.marcos.slice(1).map(marco),

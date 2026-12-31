@@ -61,9 +61,9 @@ it('un nombre que no conoce sale tal cual, también los de la propia lengua', ()
   }
 });
 
-it('las cinco extensiones registradas en la 0.4 son las que dice conocer', () => {
+it('las seis extensiones registradas en la 0.4 son las que dice conocer', () => {
   expect([...EXTENSIONES_CONOCIDAS].sort()).toEqual(['uos_clinical', 'uos_clinical_inference',
-    'uos_fidelity_provenance', 'uos_gs_measured', 'uos_reversible']);
+    'uos_fidelity_provenance', 'uos_gs_measured', 'uos_record', 'uos_reversible']);
 });
 
 describe('la versión decide cómo se lee', () => {

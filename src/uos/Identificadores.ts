@@ -47,6 +47,7 @@ export const EXTENSIONES_CONOCIDAS: ReadonlySet<string> = new Set([
   'uos_clinical_inference',
   'uos_fidelity_provenance',
   'uos_gs_measured',
+  'uos_record',
   'uos_reversible',
 ]);
 

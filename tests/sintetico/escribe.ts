@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { casoSintetico, CBCT_A_ESCANER_2 } from './caso';
 import { alturasSeguidas, serieSintetica } from './dicom';
+import { fichaSintetica } from './ficha';
 
 const carpeta = process.argv[2] ?? 'casos-sinteticos';
 
@@ -39,6 +40,10 @@ await escribe('sintetico-dos-visitas-sin-unir.uos',
 await escribe('sintetico-revision.uos', await casoSintetico({ ...detalle, arcada: revision,
   aEscaner: CBCT_A_ESCANER_2, caso: 'urn:uuid:00000000-0000-4000-8000-000000000002',
   visita: { id: 'v1', date: '2026-12-10', label: 'revisión sintética' } }));
+
+// El mismo caso con lo que una persona escribió de él, enviado para una segunda opinión.
+await escribe('sintetico-ficha.uos', await casoSintetico({ ...detalle, cbct: 'fuera', serie,
+  ficha: fichaSintetica(), cambia: (d) => ({ ...d, destino: 'second_opinion' }) }));
 
 // Y otro con el CBCT dentro y con cortes sueltos: una serie de la que faltan más de la mitad.
 const sueltos = alturasSeguidas(0.3).filter((_, i) => i % 13 < 4 || (i > 55 && i % 5 === 0));

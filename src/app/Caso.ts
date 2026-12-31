@@ -12,6 +12,7 @@ import { Vector3, type Box3 } from 'three';
 
 import type { CapaClinica, Pieza } from '../uos/Clinico';
 import { leeClinico, porPieza } from '../uos/Clinico';
+import { leeFicha, reparosDeFicha, RUTA_FICHA, type FichaLeida } from '../uos/FichaCaso';
 import { EXTENSIONES_CONOCIDAS, type Lectura } from '../uos/Identificadores';
 import { leeInferencias, type InferenciaClinica } from '../uos/Inferencia';
 import type { Manifiesto, Visita } from '../uos/Manifest';
@@ -93,6 +94,8 @@ export interface Caso extends Abierto {
   readonly piezas: ReadonlyMap<string, Pieza>;
   /** Lo clínico que propuso un modelo. Capa 3, y nunca mezclado con `piezas`. */
   readonly inferencias: readonly InferenciaClinica[];
+  /** La ficha que rellenó una persona, o `null` si el contenedor no la trae. Es una por contenedor. */
+  readonly ficha: FichaLeida | null;
   /** Las piezas que se pueden seleccionar: las que SE DIBUJAN con `region_id`. */
   readonly segmentadas: readonly number[];
   readonly segmentador: string;
@@ -143,7 +146,7 @@ export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
   // de otro emisor puede no traerla y tiene que abrirse igual.
   const docClinico = uos
     .de('document')
-    .find((a) => a.uri.startsWith('clinical/') && a.media_type === 'application/json');
+    .find((a) => a.uri.startsWith('clinical/') && a.uri !== RUTA_FICHA && a.media_type === 'application/json');
   let clinico: CapaClinica | null = null;
   let piezas = new Map<string, Pieza>();
   if (docClinico) {
@@ -157,11 +160,13 @@ export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
   }
   const { inferencias, fallos } = await leeInferencias(uos);
   avisos.push(...fallos);
+  const ficha = await leeFicha(entero);
   const volumen = volumenDe(uos, marcos.escena, avisos);
 
   // `reparos` del loader es de sólo lectura a propósito —es lo que el contenedor
   // incumple—, así que lo que falle AL PINTAR se acumula aparte y se muestra junto.
-  const reparos: Reparo[] = [...uos.reparos, ...avisos.map((t) => ({ grave: false, texto: t }))];
+  const reparos: Reparo[] = [...uos.reparos, ...avisos.map((t) => ({ grave: false, texto: t })),
+    ...(ficha ? reparosDeFicha(ficha, uos.manifiesto) : [])];
 
   let fidelidad: FidelidadAsset[] | null = null;
   const asset = entero.porPrioridad.find((a) => a.id === 'asset.fidelity_provenance');
@@ -236,6 +241,7 @@ export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
     clinico,
     piezas,
     inferencias,
+    ficha,
     // Sin las fundidas con la encía: se dibujan, pero no se pueden aislar.
     segmentadas: (capaFdi?.piezas ?? []).filter((f) => !visor.apariencia.sinAislar.includes(f)),
     // ⚠️ **La autoridad es la columna, no `derived/`.** Lo que decide si se puede
