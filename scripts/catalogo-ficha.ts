@@ -68,8 +68,9 @@ export function catalogo(repo: string): string {
     tablas: Object.entries({ 'campos.csv': campos, 'reglas.csv': reglas, 'fuentes.csv': fuentes })
       .map(([n, t]) => [n, createHash('sha256').update(t).digest('hex')]),
     campos: filas(campos).map((f) => [f['name']!, campo(f)]),
-    // Las reglas que no son de un campo viajan con su frase en inglés. Aquí, cómo se dice en español.
-    notas: filas(reglas).filter((r) => r['en'] && r['action'] !== 'remind').map((r) => [r['en']!, r['es']]),
+    // Las reglas que no son de un campo viajan con su frase en inglés. Aquí, cómo se dice en español. También
+    // la de un recordatorio: no viaja solo, pero sí en el aviso de que no se pudo saber si tocaba.
+    notas: filas(reglas).filter((r) => r['en']).map((r) => [r['en']!, r['es']]),
     fuentes: filas(fuentes).map((f) => [f['url']!, f['name'] + (f['law'] ? ` (${f['law']})` : '')]),
   };
   // Una línea por campo: así se ve en un diff qué ha cambiado.

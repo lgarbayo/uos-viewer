@@ -16,6 +16,7 @@
 import crudo from './catalogo-ficha.json';
 import type { Manifiesto } from './Manifest';
 import type { Reparo, UosLoader } from './UosLoader';
+import { visitasDe } from './Visitas';
 
 export const RUTA_FICHA = 'clinical/record.json';
 export const EXTENSION_FICHA = 'uos_record';
@@ -138,7 +139,7 @@ export interface Hueco {
 }
 
 /** Por qué no se enseña una ficha que el contenedor dice traer. */
-export type Motivo = 'falta' | 'huella' | 'version' | 'forma' | 'convenios';
+export type Motivo = 'falta' | 'huella' | 'sinComprobar' | 'version' | 'forma' | 'convenios';
 
 export type FichaLeida = {
   /** La visita de su asset. */
@@ -161,6 +162,7 @@ export type FichaLeida = {
 export const MOTIVOS: Readonly<Record<Motivo, string>> = {
   falta: 'El contenedor dice que trae una ficha y no la lleva dentro.',
   huella: 'El fichero no es el que declara el contenedor: ha cambiado o se ha estropeado.',
+  sinComprobar: 'No se ha podido comprobar que el fichero sea el que declara el contenedor.',
   version: 'Es de una versión de la ficha que este visor no conoce.',
   forma: 'No tiene la forma que pide el formato.',
   convenios: 'No lleva el texto exacto de los convenios. De él depende el signo de la encía: con '
@@ -235,9 +237,10 @@ const esDia = (v: string): boolean => {
 };
 /** Los años de la ficha van de 1900 a 2100. */
 const anioPosible = (v: string): boolean => v >= '1900' && v < '2101';
+/** Con la forma de una fecha, exista o no. */
+const FECHA = /^\d{4}(-\d\d){0,2}$/;
 /** Una fecha de la ficha. `2026` y `2026-05` valen: se completan sólo para ver si existen. */
-const esFecha = (v: string): boolean =>
-  /^\d{4}(-\d\d){0,2}$/.test(v) && esDia(`${v}-01-01`.slice(0, 10)) && anioPosible(v);
+const esFecha = (v: string): boolean => FECHA.test(v) && esDia(`${v}-01-01`.slice(0, 10)) && anioPosible(v);
 
 const DESTINO = uno('treatment', 'lab_manufacturing', 'second_opinion', 'research', 'model_training');
 
@@ -394,12 +397,22 @@ const NIVELES: Readonly<Record<string, readonly (keyof Lugar)[]>> = {
 };
 
 /**
- * Si un valor dice de qué es: con las partes de uno de los niveles de su campo, ni una más ni una
- * menos. Un «falta» que no dice qué pieza se leería de toda la boca.
+ * Si una respuesta dice de qué es. Un valor nombra las partes de uno de los niveles de su campo, ni una
+ * más ni una menos: un «falta» que no dice qué pieza se leería de toda la boca. Sin valor puede hablar
+ * de algo más ancho: «no se sondó», de la arcada o de la boca entera.
  */
-function enSuSitio(c: Campo, { item, supernumerary, ...partes }: Lugar): boolean {
-  const suyas = Object.keys(partes).sort().join();
-  return (item === undefined || c.repite === true) && c.niveles.some((n) => NIVELES[n]?.join() === suyas);
+function enSuSitio(c: Campo, { item, supernumerary, ...sitio }: Lugar, conValor: boolean): boolean {
+  if (item !== undefined && !c.repite) return false;
+  const suyas = Object.keys(sitio);
+  return c.niveles.some((n) => {
+    const nivel: readonly string[] | undefined = NIVELES[n];
+    if (!nivel) return false;
+    const cabeEn = (partes: readonly string[]): boolean => suyas.every((k) => partes.includes(k));
+    if (conValor) return suyas.length === nivel.length && cabeEn(nivel);
+    const encargo = nivel.filter((k) => k === 'order');
+    return cabeEn(nivel) || (nivel.includes('tooth') && cabeEn([...encargo, 'sextant']))
+      || (nivel.some((k) => k === 'tooth' || k === 'sextant') && cabeEn([...encargo, 'arch']));
+  });
 }
 
 /** Los valores de esa escala, si el campo la trae en la tabla. */
@@ -443,7 +456,7 @@ function datosDe(entradas: readonly Entrada[], ficheros: ReadonlyMap<string, str
     const ajeno = v !== undefined && c?.tipo === 'file' && !bien;
     if (!c) pegas.push('desconocido');
     else if (sinEscala) pegas.push('escala');
-    else if ((!bien && !ajeno) || (v !== undefined && !enSuSitio(c, target))) pegas.push('valor');
+    else if ((!bien && !ajeno) || !enSuSitio(c, target, v !== undefined)) pegas.push('valor');
     // La huella de un documento que no viaja no nombra a nadie. Cualquier otro nombre, quizá.
     if (ajeno || target.image === SIN_DECLARAR
       || (e.source_ref != null && !ficheros.has(e.source_ref) && !HUELLA.test(e.source_ref))) {
@@ -456,9 +469,10 @@ function datosDe(entradas: readonly Entrada[], ficheros: ReadonlyMap<string, str
     const suya = clave(e, false);
     if (veces.get(clave(e))! > 1 || (algunos.has(suya) && ningunos.has(suya))) pegas.push('contradice');
 
-    // Lo que va escrito a mano: un texto, una nota de una escala que no está en la tabla, y todo lo
-    // que no se reconoce. Un número, una fecha o una opción de la lista no pueden nombrar a nadie.
-    const aMano = ((typeof v === 'string' || Array.isArray(v)) && (!bien || c?.tipo === 'text'))
+    // Lo que va escrito a mano: un texto, una nota de una escala que no está en la tabla, y todo lo que
+    // no se reconoce. Un número, una fecha, exista o no, o una opción de la lista no pueden nombrar a nadie.
+    const deFecha = (c?.tipo === 'date' || c?.tipo === 'day') && typeof v === 'string' && FECHA.test(v);
+    const aMano = ((typeof v === 'string' || Array.isArray(v)) && (!bien || c?.tipo === 'text') && !deFecha)
       || (e.scale != null && !ESCALAS.has(e.scale)) || (e.unit != null && !UNIDADES.has(e.unit));
     const seVe = v !== undefined && !sinEscala && !ajeno;
     return {
@@ -518,7 +532,8 @@ export async function leeFicha(uos: UosLoader): Promise<FichaLeida | null> {
   try {
     if (!await uos.verifica(asset)) return no('huella');
   } catch (e) {
-    return no('huella', e instanceof Error ? e.message : String(e));
+    // Por http el navegador no calcula huellas. No es que el fichero esté mal: no se sabe.
+    return no('sinComprobar', e instanceof Error ? e.message : String(e));
   }
 
   let doc: unknown;
@@ -590,7 +605,11 @@ export function reparosDeFicha(f: FichaLeida, m: Manifiesto): Reparo[] {
   return reparos;
 }
 
-// ── De qué diente habla ────────────────────────────────────────────────────────────────
+// ── De qué visita y de qué diente habla ────────────────────────────────────────────────
+
+/** Si la ficha es de otra visita que la que se ve. Hay una por contenedor, y es de una sola. */
+export const esDeOtraVisita = (f: FichaLeida, m: Manifiesto, visita: string | null): boolean =>
+  f.visita !== null && f.visita !== visita && visitasDe(m).length > 1;
 
 /** El sextante de una pieza, también de leche, con los nombres del formato. */
 export function sextanteDe(fdi: string): string {

@@ -11,7 +11,7 @@
 import { Fragment, type ReactNode } from 'react';
 
 import {
-  CAMPOS, FUENTES, MOTIVOS, NOTAS, type Dato, type FichaLeida, type Hueco, type Motivo,
+  CAMPOS, esDeOtraVisita, FUENTES, MOTIVOS, NOTAS, type Dato, type FichaLeida, type Hueco, type Motivo,
 } from '../../uos/FichaCaso';
 import type { Manifiesto } from '../../uos/Manifest';
 import { visitasDe } from '../../uos/Visitas';
@@ -23,6 +23,7 @@ type Clase = 'block' | 'warn' | 'unchecked';
 const es = {
   ficha: 'Ficha del caso',
   noSeEnsena: 'no se enseña',
+  deOtraVisita: 'de otra visita',
   cuantos: (n: number) => n === 1 ? '1 dato' : `${n} datos`,
   bloquean: (n: number) => n === 1 ? ' · 1 hueco bloquea' : ` · ${n} huecos bloquean`,
   avisan: (n: number) => n === 1 ? ' · 1 aviso' : ` · ${n} avisos`,
@@ -34,7 +35,7 @@ const es = {
   comprobada: (suyo: string) => `La ficha se comprobó para ${suyo}.`,
   otroDestino: (suyo: string, del: string) => <><b>Lo que falta se calculó para otro envío.</b> La ficha
     se comprobó para {suyo}, y el contenedor dice que se envía para {del}.</>,
-  otraVisita: (cual: string) => <>Esta ficha es de otra visita: {cual}.</>,
+  otraVisita: (cual: string) => `Esta ficha es de otra visita${cual && `: ${cual}`}.`,
   titulos: { block: 'Bloquea', warn: 'Avisa', unchecked: 'Sin comprobar' } satisfies Record<Clase, string>,
   quiereDecir: {
     block: 'Sin esto, el caso no se debería enviar.',
@@ -50,9 +51,10 @@ const es = {
   loPide: 'Lo pide',
   nadaFalta: 'Quien escribió el caso no apuntó que falte nada para ese envío.',
   sinDestino: 'La ficha no dice para qué envío se comprobó, así que no se sabe si falta algo.',
-  propuesta: <><b>Esta lista es una propuesta, y ningún dentista la ha revisado todavía.</b> Encuentra
-    huecos, no errores: lo que está escrito puede estar mal. La calculó el programa que escribió el
-    caso. El visor sólo la enseña.</>,
+  propuesta: 'Esta lista es una propuesta, y ningún dentista la ha revisado todavía.',
+  soloHuecos: 'Encuentra huecos, no errores: lo que está escrito puede estar mal. La calculó el programa que '
+    + 'escribió el caso. El visor sólo la enseña.',
+  faltaDeElla: 'Falta de esta pieza:',
   datos: 'Lo que dice la ficha',
   personales: (n: number) => <><b>El fichero trae {n === 1 ? 'una anotación personal' : `${n} anotaciones
     personales`} del clínico, que no debería{n > 1 && 'n'} viajar.</b> No se enseña{n > 1 && 'n'}. Avisa a
@@ -70,7 +72,9 @@ const es = {
   rechazo: 'No se enseña ningún dato de esta ficha',
   // En español lo dice el lector, con las mismas palabras que en la lista de reparos.
   motivos: MOTIVOS,
-  resto: 'El resto del caso se abre igual. Pide a quien te lo envió que lo vuelva a exportar.',
+  resto: 'El resto del caso se abre igual.',
+  pideOtro: 'Pide a quien te lo envió que lo vuelva a exportar.',
+  porHttps: 'Abre el visor por https y se podrá comprobar.',
 };
 
 const TEXTOS: Record<Idioma, typeof es> = {
@@ -78,6 +82,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
   en: {
     ficha: 'Dental record',
     noSeEnsena: 'not shown',
+    deOtraVisita: 'of another visit',
     cuantos: (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`,
     bloquean: (n) => n === 1 ? ' · 1 gap blocks' : ` · ${n} gaps block`,
     avisan: (n) => n === 1 ? ' · 1 warning' : ` · ${n} warnings`,
@@ -88,7 +93,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     comprobada: (suyo) => `The record was checked for ${suyo}.`,
     otroDestino: (suyo, del) => <><b>What is missing was worked out for another purpose.</b> The record was
       checked for {suyo}, and the container says that it is sent for {del}.</>,
-    otraVisita: (cual) => <>This record belongs to another visit: {cual}.</>,
+    otraVisita: (cual) => `This record belongs to another visit${cual && `: ${cual}`}.`,
     titulos: { block: 'Blocks', warn: 'Warns', unchecked: 'Not checked' },
     quiereDecir: {
       block: 'Without this, the case should not be sent.',
@@ -105,9 +110,10 @@ const TEXTOS: Record<Idioma, typeof es> = {
     nadaFalta: 'Whoever wrote the case noted nothing missing for that purpose.',
     sinDestino: 'The record does not say for which purpose it was checked, so it is not known whether '
       + 'something is missing.',
-    propuesta: <><b>This list is a proposal, and no dentist has reviewed it yet.</b> It finds gaps, not
-      mistakes: what is written can still be wrong. The software that wrote the case worked it out. The
-      viewer only shows it.</>,
+    propuesta: 'This list is a proposal, and no dentist has reviewed it yet.',
+    soloHuecos: 'It finds gaps, not mistakes: what is written can still be wrong. The software that wrote '
+      + 'the case worked it out. The viewer only shows it.',
+    faltaDeElla: 'Missing about this tooth:',
     datos: 'What the record says',
     personales: (n) => <><b>The file carries {n === 1 ? 'a private note' : `${n} private notes`} of the
       clinician, which should not travel.</b> {n === 1 ? 'It is' : 'They are'} not shown. Tell whoever sent
@@ -122,12 +128,15 @@ const TEXTOS: Record<Idioma, typeof es> = {
     motivos: {
       falta: 'The container says that it carries a record, and it is not inside.',
       huella: 'The file is not the one the container declares: it has changed or it is damaged.',
+      sinComprobar: 'It could not be checked that the file is the one the container declares.',
       version: 'It is of a version of the record this viewer does not know.',
       forma: 'It does not have the shape the format asks for.',
       convenios: 'It does not carry the exact text of the conventions. The sign of the gum margin depends '
         + 'on it: with another text, the same number can mean the opposite.',
     } satisfies Record<Motivo, string>,
-    resto: 'The rest of the case opens as usual. Ask whoever sent it to export it again.',
+    resto: 'The rest of the case opens as usual.',
+    pideOtro: 'Ask whoever sent it to export it again.',
+    porHttps: 'Open the viewer over https and it can be checked.',
   },
 };
 
@@ -136,21 +145,6 @@ const CLASES: readonly Clase[] = ['block', 'warn', 'unchecked'];
 const claseDe = (h: Hueco): Clase =>
   h.action === 'block' ? 'block' : h.state === 'unchecked' ? 'unchecked' : 'warn';
 
-/** El botón de la esquina. La cuenta dice lo más grave: si algo bloquea, cuánto; y si no, los avisos. */
-export function EsquinaFicha({ ficha: f, puesto, alPulsar }: {
-  ficha: FichaLeida; puesto: 'ar2' | 'ar3'; alPulsar: () => void;
-}) {
-  const t = TEXTOS[useIdioma()];
-  const huecos = f.rechazo ? [] : f.huecos;
-  const bloquean = huecos.filter((h) => claseDe(h) === 'block').length;
-  return (
-    <button className={`dock ${puesto} de-ficha${f.rechazo || bloquean ? ' aviso-grave' : ''}`} onClick={alPulsar}>
-      {t.ficha} <span className="cuenta">{f.rechazo ? t.noSeEnsena : <>{t.cuantos(f.datos.length)}
-        {bloquean ? t.bloquean(bloquean) : huecos.length > 0 && t.avisan(huecos.length)}</>}</span>
-    </button>
-  );
-}
-
 interface Props {
   readonly ficha: FichaLeida;
   readonly manifiesto: Manifiesto;
@@ -158,13 +152,32 @@ interface Props {
   readonly visita: string | null;
 }
 
+/**
+ * El botón de la esquina. La cuenta dice lo más grave: si algo bloquea, cuánto; y si no, los avisos. Los
+ * de otra visita no se cuentan: junto a la fecha de ésta se leerían como suyos.
+ */
+export function EsquinaFicha({ ficha: f, manifiesto, visita, puesto, alPulsar }: Props & {
+  readonly puesto: 'ar2' | 'ar3'; readonly alPulsar: () => void;
+}) {
+  const t = TEXTOS[useIdioma()];
+  const deOtra = esDeOtraVisita(f, manifiesto, visita);
+  const huecos = f.rechazo || deOtra ? [] : f.huecos;
+  const bloquean = huecos.filter((h) => claseDe(h) === 'block').length;
+  return (
+    <button className={`dock ${puesto} de-ficha${f.rechazo || bloquean ? ' aviso-grave' : ''}`} onClick={alPulsar}>
+      {t.ficha} <span className="cuenta">{f.rechazo ? t.noSeEnsena : deOtra ? t.deOtraVisita
+        : <>{t.cuantos(f.datos.length)}
+          {bloquean ? t.bloquean(bloquean) : huecos.length > 0 && t.avisan(huecos.length)}</>}</span>
+    </button>
+  );
+}
+
 export function PanelFichaCaso({ ficha: f, manifiesto: m, visita }: Props) {
   const idioma = useIdioma();
   const t = TEXTOS[idioma];
-  const otra = f.visita !== visita && visitasDe(m).length > 1
-    ? visitasDe(m).find((v) => v.id === f.visita) : undefined;
-  const deOtra = otra && (
-    <p className="aviso-frontera">{t.otraVisita([otra.date && fecha(idioma, otra.date), otra.label]
+  const suya = visitasDe(m).find((v) => v.id === f.visita);
+  const deOtra = esDeOtraVisita(f, m, visita) && (
+    <p className="aviso-frontera">{t.otraVisita([suya?.date && fecha(idioma, suya.date), suya?.label]
       .filter(Boolean).join(' · '))}</p>);
   if (f.rechazo) {
     return (
@@ -174,7 +187,7 @@ export function PanelFichaCaso({ ficha: f, manifiesto: m, visita }: Props) {
           <h3>{t.rechazo}</h3>
           <p>{t.motivos[f.rechazo.motivo]}</p>
           {f.rechazo.detalle && <p className="nota" lang="es">{f.rechazo.detalle}</p>}
-          <p>{t.resto}</p>
+          <p>{t.resto} {f.rechazo.motivo === 'sinComprobar' ? t.porHttps : t.pideOtro}</p>
         </div>
       </div>
     );
@@ -223,13 +236,27 @@ function LoQueFalta({ huecos, suyo, del }: {
           })}
         </div>
       )}
-      <p className="nota">{t.propuesta}</p>
+      <p className="nota"><b>{t.propuesta}</b> {t.soloHuecos}</p>
     </section>
   );
 }
 
+/** Lo que falta de una pieza, para su tarjeta: cuánto pesa cada hueco, y que la lista es una propuesta. */
+export function HuecosDePieza({ huecos, fdi }: { huecos: readonly Hueco[]; fdi: string }) {
+  const t = TEXTOS[useIdioma()];
+  return (
+    <>
+      <p className="nota">{t.faltaDeElla}</p>
+      <ul>{CLASES.flatMap((clase) => huecos.filter((h) => claseDe(h) === clase).map((h, i) => (
+        <li key={clase + i}><b className={`clase ${clase}`}>{t.titulos[clase]}</b> · <FraseHueco hueco={h} fdi={fdi} /></li>
+      )))}</ul>
+      <p className="nota">{t.propuesta}</p>
+    </>
+  );
+}
+
 /** Un hueco en una frase: qué falta, por qué no basta lo que hay, dónde y quién lo pide. */
-export function FraseHueco({ hueco: h, fdi }: { hueco: Hueco; fdi?: string }) {
+function FraseHueco({ hueco: h, fdi }: { hueco: Hueco; fdi?: string }) {
   const idioma = useIdioma();
   const t = TEXTOS[idioma];
   const [primero = ''] = h.fields;
@@ -254,7 +281,7 @@ export function FraseHueco({ hueco: h, fdi }: { hueco: Hueco; fdi?: string }) {
       {h.fields.length > 0 && ': '}
       {porque}
       {h.state !== 'unchecked' && faltan && <> {deAtributo ? t.faltaEn : t.falta} {faltan}</>}
-      {nota && <> <b>{nota}</b></>}
+      {nota && <>{h.state === 'unchecked' ? '. ' : ' '}<b>{nota}</b></>}
       {' '}<Sitios lugares={h.targets} dicho={fdi ? { fdi } : {}} />
       {h.source.length > 0 && <span className="fuentes nota">{t.loPide}: {
         h.source.map((u) => FUENTES.get(u) ?? u).join('; ')}</span>}

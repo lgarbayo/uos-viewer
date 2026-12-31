@@ -278,15 +278,18 @@ que cada estado tiene su signo, su palabra y su borde, además del color:
 | □ en blanco | nadie ha contestado. Estas preguntas salen plegadas al final de cada grupo |
 
 **En la tarjeta de cada diente** la ficha tiene su propio bloque, aparte del informe y de lo que propuso
-un modelo. Lo que se dijo de toda la boca o de su zona va señalado como tal. Y si de un diente no dice
-nada, el bloque lo dice: no quiere decir que esté sano.
+un modelo. Lo que se dijo de toda la boca o de su zona va señalado como tal. De lo que falta de ese
+diente, cada línea dice si bloquea o sólo avisa. Y si de un diente la ficha no dice nada, el bloque lo
+dice: no quiere decir que esté sano.
 
 ![La tarjeta de la pieza 16: arriba, lo que dice el informe, y debajo, en su bloque, lo que dice la ficha](docs/medios/sintetico-ficha-pieza.png)
 
 **Cuándo no se enseña ni un dato.** El texto de `conventions` fija el signo de la encía: positivo es
 retirada. Con otro texto, el mismo número puede querer decir lo contrario, y la norma obliga a rechazar
 la ficha. Tampoco se enseña si es de otra versión, si no tiene la forma del formato o si su huella no es
-la del manifiesto. Se dice por qué, en el panel y en los reparos, y el resto del caso se abre igual.
+la del manifiesto. Con el visor servido por http, salvo en `localhost`, el navegador no calcula huellas:
+la ficha no se puede comprobar, y tampoco se enseña. Se dice por qué, en el panel y en los reparos, y el
+resto del caso se abre igual.
 
 **Lo que se enseña con cuidado:**
 
@@ -314,7 +317,8 @@ inglés. Y en inglés una opción sale con su código (`implant crown`), que es 
 
 **Límites:**
 
-- Hay una ficha por contenedor. Con dos visitas, en la otra se dice que no es la suya.
+- Hay una ficha por contenedor. Con dos visitas, en la otra se dice que no es la suya, también en la
+  esquina, que no cuenta los datos ni los huecos.
 - Una pieza que la segmentación no trae no se puede elegir, así que lo suyo se lee en el panel.
 
 ## Estado frente al §11 del spec

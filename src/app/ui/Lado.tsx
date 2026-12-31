@@ -164,7 +164,8 @@ export function Lado({
                   {revisiones > 0 && t.revision(revisiones)}</span>
               </button>
             )}
-            {caso.ficha && <EsquinaFicha ficha={caso.ficha} puesto={hayClinico ? 'ar3' : 'ar2'}
+            {caso.ficha && <EsquinaFicha ficha={caso.ficha} manifiesto={caso.manifiesto}
+              visita={caso.visita?.id ?? null} puesto={hayClinico ? 'ar3' : 'ar2'}
               alPulsar={() => alAbrirModal(clave, 'ficha')} />}
           </nav>
         )}
