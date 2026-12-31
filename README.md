@@ -514,11 +514,13 @@ gaussiano del CBCT. No hay mallas sólidas.
   no hay camino, la capa no se dibuja, porque colocarla a ojo sería inventar un
   alineamiento. Si la cadena es *provisional* (§6: la calculó un programa y nadie la ha
   comprobado) se enciende igualmente y se dice al lado.
-  - **También sale apagado si al CBCT le faltan cortes** (`Espaciado.mideCortes`): algún
+  - **Sale apagado si al CBCT le faltan cortes** (`Espaciado.mideCortes`): algún
     hueco entre cortes vecinos de al menos el doble del paso regular de la serie. Cada
     corte se dibuja bien, pero entre ellos no hay nada que dibujar. Ensanchar los splats
     hasta tapar los huecos sería inventar hueso donde no hay medida, así que el visor no lo
-    hace: dice cuántos cortes hay, cuántos tendría la serie completa y el mayor hueco.
+    hace: dice cuántos cortes hay, cuántos tendría la serie completa y el mayor hueco. En qué
+    dirección van los cortes y a qué altura está cada uno lo dice el sidecar del volumen, no el
+    campo: el campo sólo trae tejido duro, y un tramo sin hueso no es un corte que falte.
   - En oscuro **emite**: se suma (`dst + src`).
   - En claro **absorbe**: se multiplica (`dst · (1 − src)`). Es Beer-Lambert en forma de
     producto, como una radiografía.

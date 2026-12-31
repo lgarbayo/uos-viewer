@@ -145,8 +145,6 @@ function mediana(v: number[]): number {
  * lo mide, lo dice, y no enciende la capa de salida.
  */
 export interface Cortes {
-  /** El eje de corte (0, 1, 2 = x, y, z del marco del campo). */
-  readonly eje: 0 | 1 | 2;
   /** Cuántos cortes distintos trae. */
   readonly n: number;
   /** El paso regular de la serie: la separación más frecuente entre cortes vecinos. */
@@ -168,39 +166,28 @@ export interface Cortes {
 const PRECISION_CORTE = 1e-3;
 
 /**
- * Los cortes de un campo de densidad, o `null` si sus centros no caen en una rejilla. Ver
- * `Cortes`.
- *
- * El eje de corte es el de mayor hueco: en un CBCT el corte es el eje más separado, y si
- * faltan cortes, es ahí donde faltan.
+ * Los cortes que hay en `c`: las coordenadas, a lo largo del eje de corte, de las gaussianas de un
+ * campo o de los cortes de la serie. `null` si no caen en una rejilla o si sólo hay uno. Ver `Cortes`.
  */
-export function mideCortes(
-  x: ArrayLike<number>, y: ArrayLike<number>, z: ArrayLike<number>, n: number,
-): Cortes | null {
-  if (n < 2) return null;
-  let mejor: Cortes | null = null;
-  for (const [eje, c] of [[0, x], [1, y], [2, z]] as const) {
-    const valores = new Set<number>();
-    for (let i = 0; i < n; i++) {
-      valores.add(Math.round(c[i]! / PRECISION_CORTE));
-      // Una nube que no está en rejilla tiene casi tantos valores como puntos: no hay
-      // cortes que contar, y seguir sólo gastaría memoria.
-      if (valores.size > 4096) return null;
-    }
-    if (valores.size < 2) continue;
-    const v = [...valores].sort((a, b) => a - b).map((k) => k * PRECISION_CORTE);
-    const huecos = v.slice(1).map((w, i) => w - v[i]!);
-    const paso = moda(huecos);
-    const hueco = Math.max(...huecos);
-    const extension = v[v.length - 1]! - v[0]!;
-    const cortes: Cortes = {
-      eje, n: v.length, paso, hueco, extension,
-      esperados: Math.round(extension / paso) + 1,
-      incompleto: hueco >= 2 * paso - PRECISION_CORTE,
-    };
-    if (!mejor || cortes.hueco > mejor.hueco) mejor = cortes;
+export function mideCortes(c: ArrayLike<number>): Cortes | null {
+  const valores = new Set<number>();
+  for (let i = 0; i < c.length; i++) {
+    valores.add(Math.round(c[i]! / PRECISION_CORTE));
+    // Una nube que no está en rejilla tiene casi tantos valores como puntos: no hay
+    // cortes que contar, y seguir sólo gastaría memoria.
+    if (valores.size > 4096) return null;
   }
-  return mejor;
+  if (valores.size < 2) return null;
+  const v = [...valores].sort((a, b) => a - b).map((k) => k * PRECISION_CORTE);
+  const huecos = v.slice(1).map((w, i) => w - v[i]!);
+  const paso = moda(huecos);
+  const hueco = Math.max(...huecos);
+  const extension = v[v.length - 1]! - v[0]!;
+  return {
+    n: v.length, paso, hueco, extension,
+    esperados: Math.round(extension / paso) + 1,
+    incompleto: hueco >= 2 * paso - PRECISION_CORTE,
+  };
 }
 
 /** El valor más frecuente, redondeado a la precisión de corte. */

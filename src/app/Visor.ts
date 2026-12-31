@@ -13,9 +13,10 @@
  * arrancaría sobre un contexto muerto. Un lienzo por montaje evita la trampa entera.
  */
 
-import type { Box3, Vector3 } from 'three';
+import { Vector3, type Box3 } from 'three';
 
 import type { Asset } from '../uos/Manifest';
+import type { DescriptorVolumen } from '../uos/Serie';
 import type { UosLoader } from '../uos/UosLoader';
 import { visitasDe } from '../uos/Visitas';
 import { leeEtiquetas } from '../uos/Etiquetas';
@@ -212,6 +213,34 @@ export interface ResultadoCapas {
   readonly encia: boolean;
   /** El `derived_seg` cuyas etiquetas dan la selección y el odontograma, o `null`. */
   readonly etiquetas: string | null;
+}
+
+/**
+ * Cómo llegan los cortes del CBCT del que sale un campo.
+ *
+ * ⚠️ **A lo largo de qué eje van lo dice el descriptor del volumen (§5.2), no el campo.** El campo sólo
+ * trae tejido duro, así que a lo ancho de la cara también tiene tramos vacíos. Buscar el mayor hueco en
+ * los tres ejes los tomaba por cortes que faltan, y un CBCT entero salía apagado y con un aviso falso.
+ *
+ * Y a lo alto puede pasar lo mismo, entre dos arcadas separadas: si las alturas que declara la serie
+ * van seguidas, no falta ninguno.
+ */
+async function cortesDe(uos: UosLoader, campo: Asset, { columnas }: CampoPly): Promise<Cortes | null> {
+  // Sin descriptor, z: es donde DICOM pone la altura del paciente, y un CBCT dental se corta en axial.
+  const normal = new Vector3(0, 0, 1);
+  let alturas: readonly number[] = [];
+  try {
+    const volumen = uos.de('volume')[0];
+    const d = volumen && await uos.sidecar<DescriptorVolumen>(volumen);
+    alturas = d?.slice_positions_mm ?? [];
+    const alCampo = d?.orientation && coloca(uos.manifiesto, volumen!.frame, campo.frame);
+    if (alCampo) normal.fromArray(d.orientation[2]!).transformDirection(alCampo.matriz);
+  } catch {
+    // De un descriptor o una registración que no se pueden leer avisa quien los necesita.
+  }
+  const [x, y, z] = normal.toArray().map(Math.abs) as [number, number, number];
+  const cortes = mideCortes(columnas[x > y && x > z ? 'x' : y > z ? 'y' : 'z'] ?? []);
+  return cortes && { ...cortes, incompleto: cortes.incompleto && mideCortes(alturas)?.incompleto !== false };
 }
 
 /** Se lanza cuando el visor se desmontó con una carga en vuelo. No es un fallo del `.uos`. */
@@ -477,8 +506,8 @@ export class Visor {
             });
           if (esHueso) {
             const capa = this.splats.capas.find((c) => c.id === a.id)!;
-            const { x, y, z } = campo.columnas;
-            const cortes = x && y && z ? mideCortes(x, y, z, campo.n) : null;
+            const cortes = await cortesDe(uos, a, campo);
+            this.sigueSiendo(gen);
             // Encendido aunque la colocación sea PROVISIONAL (§6: automática y sin firmar): el
             // formato pide decirlo, no esconderlo, y se dice al lado.
             // Apagado si faltan cortes: sale como una persiana, y se dice por qué.
