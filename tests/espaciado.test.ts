@@ -48,18 +48,11 @@ describe('mideEspaciado', () => {
 });
 
 describe('mideCortes', () => {
-  /** Columnas x, y, z de una rejilla 4 × 4 en el corte, en los `zs` dados. */
-  function cortes(zs: readonly number[], d = 0.3) {
-    const x: number[] = [], y: number[] = [], z: number[] = [];
-    for (const zz of zs) for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
-      x.push(i * d); y.push(j * d); z.push(zz);
-    }
-    return [Float32Array.from(x), Float32Array.from(y), Float32Array.from(z), x.length] as const;
-  }
+  /** Cada altura, una vez por gaussiana de ese corte. */
+  const cortes = (zs: readonly number[]) => Float32Array.from(zs.flatMap((z) => [z, z, z, z]));
 
   it('una serie completa y regular no está incompleta', () => {
-    const c = mideCortes(...cortes([0, 0.6, 1.2, 1.8, 2.4]))!;
-    expect(c.eje).toBe(2);
+    const c = mideCortes(cortes([0, 0.6, 1.2, 1.8, 2.4]))!;
     expect(c.n).toBe(5);
     expect(c.paso).toBeCloseTo(0.6, 6);
     expect(c.hueco).toBeCloseTo(0.6, 6);
@@ -69,8 +62,7 @@ describe('mideCortes', () => {
 
   it('con cortes que faltan dice cuántos hay, cuántos habría y el mayor hueco', () => {
     // Como el CBCT del caso A de noviembre: paso de 0,3 mm y huecos sueltos de varios mm.
-    const c = mideCortes(...cortes([0, 0.3, 0.6, 0.9, 1.2, 3.0, 3.3, 3.6, 9.9]))!;
-    expect(c.eje).toBe(2);
+    const c = mideCortes(cortes([0, 0.3, 0.6, 0.9, 1.2, 3.0, 3.3, 3.6, 9.9]))!;
     expect(c.n).toBe(9);
     expect(c.paso).toBeCloseTo(0.3, 6);
     expect(c.hueco).toBeCloseTo(6.3, 6);
@@ -79,10 +71,7 @@ describe('mideCortes', () => {
   });
 
   it('una nube que no está en rejilla no tiene cortes', () => {
-    const n = 6000;
-    const x = Float32Array.from({ length: n }, (_, i) => Math.sin(i * 12.9898) * 40);
-    const y = Float32Array.from({ length: n }, (_, i) => Math.sin(i * 78.233) * 40);
-    const z = Float32Array.from({ length: n }, (_, i) => Math.sin(i * 37.719) * 40);
-    expect(mideCortes(x, y, z, n)).toBeNull();
+    expect(mideCortes(Float32Array.from({ length: 6000 }, (_, i) => Math.sin(i * 12.9898) * 40))).toBeNull();
+    expect(mideCortes([])).toBeNull();
   });
 });
