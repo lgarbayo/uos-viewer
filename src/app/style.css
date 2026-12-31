@@ -399,6 +399,17 @@ code { color: var(--acento); }
    uno al lado del otro: se apilan y se desplazan juntos. */
 .de-la-pieza { display: contents; }
 @media (max-width: 640px) {
+  /* La barra. «Poner otro al lado» sobra, porque dos modelos no caben. Del caso queda si lleva datos
+     personales, debajo del nombre del visor. */
+  #barra { display: grid; grid-template-columns: 1fr repeat(3, auto); align-content: center; gap: 0 .5rem;
+    padding: 0 .9rem; }
+  #barra > * { grid-row: 1 / 3; }
+  #barra .boton { font-size: 1.3rem; padding-inline: .6rem; }
+  #barra .otro, #identidad > :not(.phi) { display: none; }
+  #marca { grid-area: 1 / 1; font-size: 1.55rem; white-space: nowrap; }
+  #identidad { grid-area: 2 / 1; }
+  #identidad .phi { font-size: .7rem; line-height: 1.3; padding: 0 .35rem; }
+
   /* Con las dos arcadas en la misma fila, los números se pisan. La leyenda encoge para que la carta no crezca,
      y en una pantalla muy baja se desplaza. */
   #odontograma { max-height: 45dvh; overflow-y: auto; }
