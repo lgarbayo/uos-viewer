@@ -53,12 +53,13 @@ const tonos = ({ tono, fdi }: { tono: Uint8Array; fdi: Float32Array }, cuales: (
 const enDientes = (f: number): boolean => f > 0;
 const enEncia = (f: number): boolean => f === 0;
 
-/** El color que llevan en el fichero la primera gaussiana de la apariencia, que es de un diente, y la última, de la encía. */
+/** El color, en el fichero, de la primera gaussiana de la apariencia, que es de un diente, y de la última, de la encía. */
 async function deGaussianas(uos: UosLoader, id: string): Promise<{ diente: number[]; encia: number[] }> {
   const asset = uos.porPrioridad.find((a) => a.id === id)!, bytes = await uos.bytes(asset);
   const { n, columnas } = asset.uri.endsWith('.glb') ? campoDesdeSplats(leeGlb(bytes, true).splats!) : leePly(bytes);
+  const { color_gain = 1 } = (await uos.sidecar<{ color_gain?: number }>(asset))!;
   const color = (i: number): number[] => [0, 1, 2].map((c) =>
-    Math.floor((columnas[`f_dc_${c}`]![i]! * 0.28209479177387814 + 0.5) * 255));
+    Math.floor((columnas[`f_dc_${c}`]![i]! * 0.28209479177387814 + 0.5) * color_gain * 255));
   return { diente: color(0), encia: color(n - 1) };
 }
 
@@ -76,6 +77,35 @@ describe('el color de la superficie', () => {
     expect(tonos(d, enEncia)).toEqual([color.encia]);
     expect(d.info).toMatchObject({ id: 'asset.scene', color: 'asset.appearance', sinColor: 0,
       numerada: true, etiquetas: 'asset.seg_scene', motivo: null, vertices: d.posiciones.length / 3 });
+  });
+
+  /** Cuánto se apartan, como mucho, dos listas de tonos de 0 a 255. */
+  const separa = (a: Uint8Array, b: Uint8Array): number => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i]!)), 0);
+
+  it.each([['en su GLB', true], ['en un `.ply`, como antes', false]])(
+    'es el mismo si toda la serie va más oscura y `color_gain` lo dice: con la apariencia %s', async (_donde, enGlb) => {
+      const [antes, ahora] = [await abre({ enGlb, sinGanancia: true }), await abre({ enGlb })];
+      const grado0 = async (uos: UosLoader): Promise<number[]> => {
+        const bytes = await uos.bytes(uos.porPrioridad.find((a) => a.id === 'asset.appearance')!);
+        const c = (enGlb ? campoDesdeSplats(leeGlb(bytes, true).splats!) : leePly(bytes)).columnas;
+        return [0, 1, 2].map((k) => c[`f_dc_${k}`]![0]! * 0.28209479177387814 + 0.5);
+      };
+      // Los dos ficheros llevan números distintos, y el color que se lee de ellos es uno: el del esmalte.
+      expect((await grado0(antes))[0]! / (await grado0(ahora))[0]!).toBeCloseTo(1 / 0.65, 5);
+      const [a, b] = [await superficie(antes), await superficie(ahora)];
+      // Un paso de 255 es lo que puede mover escribirlos en 32 bits.
+      expect(separa(a.tono, b.tono)).toBeLessThanOrEqual(1);
+      expect(separa(Uint8Array.from(tonos(b, enDientes).flat()), Uint8Array.of(237, 227, 204))).toBeLessThanOrEqual(1);
+      const [stlAntes, stl] = [await regenera(antes, () => {}, calculaAqui), await regenera(ahora, () => {}, calculaAqui)];
+      expect(separa(stlAntes.rgb, stl.rgb)).toBeLessThanOrEqual(1);
+      // Quien quiera rehacer el fichero necesita saber con cuánto se leyó.
+      expect([stlAntes, stl].map((r) => JSON.parse(r.meta).desde.color_gain)).toEqual([undefined, 1 / 0.65]);
+    });
+
+  it.each([0, -1.4, '1.4', null])('un `color_gain` que no vale no cambia nada: %j', async (color_gain) => {
+    const con = await abre({ sinGanancia: true, cambia: (d) => ({ ...d, assets: d.assets.map((a) =>
+      (a.id === 'asset.appearance' ? { ...a, sidecar: { uri: a.sidecar!.uri, json: { ...a.sidecar!.json as object, color_gain } } } : a)) }) });
+    expect((await superficie(con)).tono).toEqual((await superficie(await abre({ sinGanancia: true }))).tono);
   });
 
   it('a cada vértice lo colorean las gaussianas de su pieza', async () => {

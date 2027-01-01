@@ -109,10 +109,14 @@ export function compuesto(
  * ⚠️ Escala en logaritmo y opacidad en logit: es la convención INRIA que lee el rasterizador,
  * y no la del campo de densidad. El relieve va en el armónico de grado 1, como lo escribe el
  * emisor de verdad.
+ *
+ * Lo que mira de frente enseña su color, y para eso el grado 0 va por debajo: lo que le falta lo dice
+ * `color_gain`. `comoAntes`: el color entero en el grado 0, sin esa clave, y de frente sale más claro.
  */
 export function apariencia(
-  a: Arcada, porCorona: number, aCanonico: Matrix4, marco: string, perfil: string,
+  a: Arcada, porCorona: number, aCanonico: Matrix4, marco: string, perfil: string, comoAntes = false,
 ): CapaSintetica {
+  const ganancia = 1 / (1 - RELIEVE), sube = comoAntes ? ganancia : 1;
   const piel = superficie(a, porCorona);
   const n = piel.length;
   const c: Record<string, Float32Array> = {};
@@ -127,8 +131,8 @@ export function apariencia(
     c['x']![i] = p.x; c['y']![i] = p.y; c['z']![i] = p.z;
     const color = s.fdi === 0 ? ENCIA : ESMALTE;
     for (let ch = 0; ch < 3; ch++) {
-      c[`f_dc_${ch}`]![i] = (color[ch]! * (1 - RELIEVE) - 0.5) / C0;
-      const k = -RELIEVE * color[ch]!;
+      c[`f_dc_${ch}`]![i] = (color[ch]! * (1 - RELIEVE) * sube - 0.5) / C0;
+      const k = -RELIEVE * color[ch]! * sube;
       c[`f_rest_${ch * 3}`]![i] = (-k * normal.y) / C1;
       c[`f_rest_${ch * 3 + 1}`]![i] = (k * normal.z) / C1;
       c[`f_rest_${ch * 3 + 2}`]![i] = (-k * normal.x) / C1;
@@ -144,6 +148,7 @@ export function apariencia(
     etiquetas: Int16Array.from(piel, (s) => s.fdi),
     descriptor: { role: 'apariencia sintética', measured: false, profile: perfil, frame: marco,
       units: 'mm', n_primitives: n, note: 'inventada: el color no es de nadie',
+      ...(comoAntes ? {} : { color_gain: ganancia }),
       columns: Object.keys(c).map((name) => ({ name, measured: false,
         unit: name === 'opacity' ? 'logit' : name.startsWith('scale_') ? 'log(mm)' : 'mm' })) },
   };

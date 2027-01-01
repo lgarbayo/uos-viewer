@@ -36,6 +36,8 @@ export interface Peticion {
   readonly centros: Float32Array;
   /** `f_dc_0..2` por gaussiana. */
   readonly fdc: Float32Array;
+  /** Por cuánto hay que multiplicar el color del grado 0: el `color_gain` de la apariencia. Sin él, 1. */
+  readonly ganancia?: number;
   readonly colorFloat32?: boolean;
   /** Opacidad ya en lineal (el logit deshecho por quien lee el sidecar). */
   readonly opacidad: Float32Array;
@@ -125,8 +127,9 @@ export function colorDesdeGaussianas(p: Peticion, avisa: (frac: number) => void)
   const ng = p.sigma.length;
   // The carried GLB uses float32 coefficients: match NumPy float32 arithmetic
   // before the final uint8 truncation, rather than shifting a quantisation boundary.
-  const color = (v: number) => Math.min(1, Math.max(0, p.colorFloat32
-    ? Math.fround(Math.fround(v * Math.fround(C0)) + 0.5) : v * C0 + 0.5));
+  const ganancia = p.ganancia ?? 1;
+  const color = (v: number) => Math.min(1, Math.max(0, ganancia * (p.colorFloat32
+    ? Math.fround(Math.fround(v * Math.fround(C0)) + 0.5) : v * C0 + 0.5)));
 
   // El tope de búsqueda: el alcance de las gaussianas más grandes. Igual que el emisor,
   // que usa el percentil 99 para no dejar que una sola gaussiana enorme infle la rejilla.
