@@ -7,7 +7,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { casoSintetico, CBCT_A_ESCANER_2 } from './caso';
+import { casoSintetico, CBCT_A_ESCANER_2, enEtiquetas } from './caso';
 import { alturasSeguidas, serieSintetica } from './dicom';
 import { fichaSintetica } from './ficha';
 
@@ -21,10 +21,13 @@ async function escribe(nombre: string, bytes: Uint8Array): Promise<void> {
 
 const detalle = { porCorona: 700, paso: 0.75, malla: 24 };
 
-// Uno con el CBCT fuera, en una carpeta DICOM, que es como llegan los casos de verdad.
+// Uno con el CBCT fuera, en una carpeta DICOM, que es como llegan los casos de verdad. Y con un borde
+// corregido en las etiquetas de su escaneo.
 const serie = { paso: 0.3 };
+const corregido = enEtiquetas('asset.seg_scene', { model_output: 'changed', corrections: {
+  16: { by: 'dentist', date: '2026-01-20', source: 'curva inventada', vertices_changed: 40 } } });
 await mkdir(join(carpeta, 'cbct-sintetico'), { recursive: true });
-await escribe('sintetico.uos', await casoSintetico({ ...detalle, cbct: 'fuera', serie }));
+await escribe('sintetico.uos', await casoSintetico({ ...detalle, cbct: 'fuera', serie, cambia: corregido }));
 for (const corte of serieSintetica(serie)) {
   await writeFile(join(carpeta, 'cbct-sintetico', corte.nombre), corte.datos);
 }

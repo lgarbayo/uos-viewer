@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { interpretaSegmentacion, margenDePieza } from '../src/app/Segmentacion';
+import { correccionDe, interpretaSegmentacion, margenDePieza } from '../src/app/Segmentacion';
 
 /** Con la forma que escribe `uos.derivados.meta_segmentacion` del emisor. */
 const completo = {
@@ -86,5 +86,52 @@ describe('lo que declara una segmentación de derived/', () => {
       ...completo, gingival_margin: { ...completo.gingival_margin, applied: false } });
     expect(margenDePieza(propuesto.margen, 13, 'en')).toBe(
       'gingival margin: proposed, NOT applied · would move 1,308 vertices (33 %)');
+  });
+});
+
+describe('lo que una persona corrigió de esas etiquetas', () => {
+  const de16 = { by: 'dentist', date: '2026-11-04', source: 'Curvas trazadas sobre el escaneo', vertices_changed: 932 };
+  const lee = (claves: object, id = 'asset.seg_teeth') => interpretaSegmentacion(id, 'x', { ...completo, ...claves });
+  const corregida = lee({ model_output: 'changed', corrections: { 16: de16 } });
+
+  it('se lee por diente: quién, por su papel, cuándo, de dónde sale y cuántos vértices', () => {
+    expect(corregida.salida).toBe('changed');
+    expect([...corregida.bordes]).toEqual([[16,
+      { por: 'dentist', fecha: '2026-11-04', origen: 'Curvas trazadas sobre el escaneo', vertices: 932 }]]);
+  });
+
+  it('sin las claves, nadie lo ha comprobado ni declarado', () => {
+    expect([lee({}).salida, lee({}).bordes.size]).toEqual([null, 0]);
+  });
+
+  it('un papel que no es de los tres no se guarda: puede ser un nombre', () => {
+    const con = (c: unknown) => lee({ corrections: { 16: c } }).bordes.get(16);
+    expect(con({ ...de16, by: 'Alguien Con Nombre' })).toMatchObject({ por: null, vertices: 932 });
+    expect(con({ ...de16, by: 'constructor' })?.por).toBeNull();
+    expect(con('roto')).toEqual({ por: null, fecha: null, origen: null, vertices: null });
+    expect(lee({ corrections: { 'Alguien Con Nombre': de16 } }).bordes.size).toBe(0);
+  });
+
+  it('dice el diente corregido. Lo que no está entre lo declarado es del modelo', () => {
+    expect(correccionDe([corregida], 'asset.seg_teeth', 16)).toMatchObject({ id: 'asset.seg_teeth', borde: { por: 'dentist' } });
+    expect(correccionDe([corregida], 'asset.seg_teeth', 11)).toBeNull();
+  });
+
+  it('si alguien las cambió y no dice cuáles, lo dice de todas', () => {
+    const sinDecir = lee({ model_output: 'changed' });
+    expect(correccionDe([sinDecir], null, 11)).toEqual({ id: 'asset.seg_teeth', borde: null });
+    for (const salida of ['unchanged', 'unverifiable', undefined]) {
+      expect(correccionDe([lee({ model_output: salida })], null, 11)).toBeNull();
+    }
+  });
+
+  it('manda la segmentación que numera, y si calla vale la que lo declare', () => {
+    const callada = lee({}, 'asset.seg_appearance');
+    expect(correccionDe([callada, corregida], 'asset.seg_appearance', 16)?.id).toBe('asset.seg_teeth');
+    const otra = lee({ corrections: { 16: { ...de16, by: 'technician' } } }, 'asset.seg_appearance');
+    expect(correccionDe([corregida, otra], 'asset.seg_appearance', 16)).toMatchObject({ borde: { por: 'technician' } });
+    // Un borde con nombre pesa más que un «alguien cambió algo» de otra.
+    const sinDecir = lee({ model_output: 'changed' }, 'asset.seg_appearance');
+    expect(correccionDe([sinDecir, corregida], 'asset.seg_appearance', 16)?.id).toBe('asset.seg_teeth');
   });
 });

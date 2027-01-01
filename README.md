@@ -641,11 +641,22 @@ sabe qué modelo se usó, sólo lo que el contenedor afirma.
 
 Los motivos de la puerta de revisión ya estaban en «Clínico» y no cambian.
 
+**Lo que corrigió una persona no sale a nombre del modelo.** Si el contenedor dice que alguien corrigió
+el borde de un diente (`corrections`), su tarjeta lo cuenta debajo de qué modelo lo segmentó: con qué
+papel, qué día y de dónde sale el borde nuevo. El número del diente sigue siendo del modelo, y también lo
+pone. Si alguien cambió las etiquetas y no ha dicho cuáles, lo avisan todas las tarjetas. Que sean las que
+escribió el modelo, o que no se pueda comprobar, sale sólo en «Contenedor».
+
 **Los valores clínicos que propuso un modelo van aparte.** Si el contenedor los trae
 (`derived/clinical_NNN.json`, extensión `uos_clinical_inference`), la ficha de la pieza los pinta
 en su propio bloque, con su Capa, el modelo y el documento del que salieron, y nunca dentro de lo
 que dice el informe: un pH que un modelo dedujo no puede leerse como uno que alguien midió. Las
 medidas que no son de una pieza salen igual, en «Clínico».
+
+**Si una medida trae su error, sale con ella y dice de qué error habla.** El de precisión es cuánto cambia
+el número al medirlo de otra forma, y no quiere decir que sea correcto. El de exactitud es cuánto se aparta
+de una medida de referencia. «Se intentó calcular y no se conoce» y «nadie lo ha declarado» se dicen por
+separado, y ninguna de las dos es un cero.
 
 ## Tests
 
@@ -669,20 +680,20 @@ caso se escribe con los nombres de la 0.4, de la 0.3 y de antes del formato, y l
 cada uno tiene que coincidir. `npm run sintetico -- carpeta` lo guarda en disco para abrirlo en
 el visor:
 
-- `sintetico.uos`, con su CBCT aparte en una carpeta DICOM, y otro con el CBCT dentro y con cortes
-  sueltos.
+- `sintetico.uos`, con su CBCT aparte en una carpeta DICOM y el borde de un diente corregido, y otro con
+  el CBCT dentro y con cortes sueltos.
 - Uno con dos visitas registradas entre sí, y el mismo sin registrar. En la segunda falta una muela.
 - `sintetico-revision.uos`, esa segunda visita en un fichero aparte, para abrirla junto al primero.
 - `sintetico-ficha.uos`, el primero con una ficha del caso inventada, enviado para una segunda opinión.
 
-Todos traen la malla de su escaneo, para probar la luz.
+Todos traen la malla de su escaneo, para probar la luz, y una medida con su error.
 
 El generador escribe también esa serie DICOM (`tests/sintetico/dicom.ts`), con un
 nombre de paciente inventado que los tests buscan en todo lo que sale del lector.
 
 Con el repositorio del formato a mano, `UOS_FORMATO=/ruta/a/agentic-smart-health npm test` comprueba
 además que los nombres de la ficha están al día con sus tablas, y lee las tres fichas de prueba del
-escritor de referencia.
+escritor de referencia y su contenedor con el error de una medida y dos bordes corregidos.
 
 ## Y qué NO es
 

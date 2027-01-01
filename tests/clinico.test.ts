@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fichaDe, type ColorCorona, type Pieza } from '../src/uos/Clinico';
+import { fichaDe, leeClinico, type ColorCorona, type Pieza } from '../src/uos/Clinico';
 
 const COLOR: ColorCorona = {
   space: 'CIELAB',
@@ -54,4 +54,23 @@ describe('la ficha de una pieza', () => {
     expect(html).toContain('el informe no menciona esta pieza');
     expect(html).toContain('la segmentación no la encontró');
   });
+});
+
+describe('el error de una medida', () => {
+  const lee = (extra: object) => leeClinico({ schema: 'uos-clinical/2.0', teeth: [],
+    measurements: [{ name: 'resalte', value: 2.5, unit: 'mm', ...extra }] }, (x) => x).measurements[0]!;
+  const error = { kind: 'precision', value: 0.42, method: 'de dos formas' };
+
+  it('se lee con su clase, y «no se conoce» no es cero ni es no decir nada', () => {
+    expect(lee({ error }).error).toEqual(error);
+    expect(lee({ error: { ...error, kind: 'accuracy', value: 0 } }).error?.value).toBe(0);
+    expect(lee({ error: { ...error, value: null } }).error).toEqual({ ...error, value: null });
+    expect(lee({})).toEqual({ name: 'resalte', value: 2.5, unit: 'mm' });
+  });
+
+  it.each([null, 0, 0.4, {}, { ...error, kind: 'tolerance' }, { ...error, kind: undefined }, { ...error, value: -0.1 },
+    { ...error, value: '0.42' }, { kind: 'precision', method: 'sin su valor' }])(
+    'si no se entiende, es `null` y no «nadie lo ha declarado»: %j', (raro) => {
+      expect(lee({ error: raro })).toMatchObject({ value: 2.5, error: null });
+    });
 });

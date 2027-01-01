@@ -10,7 +10,8 @@
 import { avisoDeFrontera, type MetaSegmentacion } from '../../uos/Derivados';
 import { deLaPieza, esDeOtraVisita } from '../../uos/FichaCaso';
 import type { Caso } from '../Caso';
-import { margenDePieza, type FronteraPieza } from '../Segmentacion';
+import { correccionDe, margenDePieza, type FronteraPieza } from '../Segmentacion';
+import { CorreccionDePieza } from './Correcciones';
 import { DatosFicha, PorEncargo } from './DatosFicha';
 import { FichaClinica, FilasClinicas } from './FichaClinica';
 import { useIdioma, type Idioma } from './idioma';
@@ -118,6 +119,7 @@ export function Ficha({ caso, seleccion, alCerrar }: Props) {
   } as unknown as MetaSegmentacion, fdi) : '';
   const datosFrontera = frontera?.piezas.get(fdi);
   const lineaMargen = margen ? margenDePieza(margen.margen, fdi, idioma) : null;
+  const correccion = segmentada ? correccionDe(caso.segmentaciones, caso.etiquetas, fdi) : null;
   return (
     <div className={`tarjeta con-pieza${caso.ficha ? ' con-ficha' : ''}`}>
       <button className="cerrar" title={t.verArcada} onClick={alCerrar}>✕</button>
@@ -147,6 +149,7 @@ export function Ficha({ caso, seleccion, alCerrar }: Props) {
           {capa !== null ? <span className="l3">{t.capa(capa)}</span>
             : <span className="sinver">{t.capaNoDeclarada}</span>}</p>
           : <p className="nota sinver">{t.noSegmentada}</p>}
+        {correccion && <CorreccionDePieza {...correccion} />}
       </div>
     </div>
   );
