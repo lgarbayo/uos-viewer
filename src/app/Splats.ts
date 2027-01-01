@@ -31,6 +31,7 @@ import {
   type Matrix4,
   Box3,
   Color,
+  Vector2,
   BufferAttribute,
   BufferGeometry,
   NormalBlending,
@@ -47,6 +48,7 @@ import {
 import type { CampoPly } from '../uos/Ply';
 import type { GaussianasDePieza } from './DienteEntero';
 import { mideEspaciado, mideRejilla, reparte, type Reparto } from './Espaciado';
+import { ADELANTO_MM } from './Superficie';
 
 /**
  * Cuánto tapa un milímetro de tejido de densidad 1. Ver el aviso de arriba.
@@ -196,6 +198,7 @@ const VERTEX = /* glsl */ `
   uniform float alFondo;
   #ifdef POR_PIEZA
     attribute float fdi;
+    varying float vFdi;
     uniform float resaltada;
   #endif
   void main() {
@@ -204,8 +207,16 @@ const VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * vista;
     if (alFondo > 0.5) gl_Position.z = gl_Position.w * 0.999999;
     #ifdef POR_PIEZA
-      // La elegida la dibuja DienteEntero: aquí se saca de la pantalla.
-      if (abs(fdi - resaltada) < 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+      vFdi = fdi;
+      bool elegida = abs(fdi - resaltada) < 0.5;
+      #ifdef SELECCION
+        // Cada una donde se ve: la elegida, entre las coronas, y las demás detrás de todas, que se pintan encima.
+        if (elegida) gl_Position = projectionMatrix * vec4(vista.xy, vista.z - ${ADELANTO_MM.toFixed(1)}, 1.0);
+        gl_Position.z = (gl_Position.z + (elegida ? -1.0 : 1.0) * gl_Position.w) * 0.5;
+      #else
+        // La elegida la dibuja DienteEntero: aquí se saca de la pantalla.
+        if (elegida) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+      #endif
     #endif
     // El tamaño es la proyección de VERDAD y no una constante a ojo: un radio r a
     // distancia d ocupa r * altura / (2 * tan(fov/2)) / d pixeles. Ver el comentario de
@@ -263,6 +274,9 @@ const VERT_AP = /* glsl */ `
     vFdi = fdi;
     vec4 vista = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * vista;
+    #ifdef SELECCION
+      gl_Position.z = (gl_Position.z - gl_Position.w) * 0.5;
+    #endif
     gl_PointSize = clamp(escala * radio / mix(1.0, -vista.z, perspectiva), 1.0, tope);
   }
 `;
@@ -309,13 +323,16 @@ const FRAG_PICK = /* glsl */ `
   varying float vAlfa;
   varying float vFdi;
   uniform float umbral;
+  // De qué código a qué código se ven. Lo que no se ve ni se pincha ni tapa.
+  uniform vec2 visibles;
   void main() {
+    if (vFdi < visibles.x - 0.5 || vFdi > visibles.y + 0.5) discard;
     vec2 d = gl_PointCoord - vec2(0.5);
     float r2 = dot(d, d) * 4.0;
     // ⚠️ **El mismo umbral que el pase visible.** Si el pase de seleccion dibujara la
     // neblina que la pantalla descarta, se seleccionaria una pieza que no se esta viendo:
     // una gaussiana casi transparente delante ganaria la profundidad y devolveria su FDI.
-    if (r2 > 1.0 || vAlfa < max(umbral, ${ALFA_MINIMA_PICK})) discard;
+    if (r2 > 1.0 || vAlfa < umbral) discard;
     gl_FragColor = vec4(vFdi / 255.0, 0.0, 0.0, 1.0);
   }
 `;
@@ -428,6 +445,8 @@ export class Splats {
   private readonly pixel = new Uint8Array(4);
   private resaltada: number | null = null;
   private umbral = UMBRAL_ALFA;
+  /** Si la encía se ve, que va con el código 0. Oculta, un clic la atraviesa. */
+  encia = true;
 
   constructor(private readonly scene: Scene) {}
 
@@ -787,6 +806,8 @@ export class Splats {
    * de 1x1: es una camara con la misma proyeccion, recortada. Asi se dibuja un pixel y no
    * una pantalla entera por clic.
    *
+   * También contestan las raíces, que llevan el mismo código: detrás de las coronas, como se ven.
+   *
    * Devuelve `null` tanto si no habia nada como si la gaussiana es de encia (FDI 0): las
    * dos cosas significan «aqui no hay pieza», y distinguirlas seria inventar precision.
    */
@@ -809,20 +830,17 @@ export class Splats {
     for (const [id, p] of this.nubes) {
       visibles.set(id, p.visible);
       const c = this.capas.find((x) => x.id === id);
-      // Se mira `encendida` y no `p.visible`: la capa de apariencia esta encendida en el
-      // panel y su geometria es invisible a proposito, porque la dibuja el rasterizador.
-      if (!c?.conFdi || !c.encendida) { p.visible = false; continue; }
+      const codigos = c && this.codigosVisibles(c, p);
+      if (!codigos) { p.visible = false; continue; }
       p.visible = true;
       const m = p.material as ShaderMaterial;
       materiales.set(id, m);
       p.material = new ShaderMaterial({
-        uniforms: {
-          escala: { value: m.uniforms['escala']!.value },
-          tope: { value: m.uniforms['tope']!.value },
-          perspectiva: { value: m.uniforms['perspectiva']!.value },
-          umbral: { value: this.umbral },
-        },
-        vertexShader: VERT_AP,
+        defines: { ...m.defines, SELECCION: '' },
+        uniforms: { ...m.uniforms, visibles: { value: new Vector2(...codigos) },
+          // Una gaussiana de una raíz apenas se ve: se ven todas juntas, y cuentan todas.
+          umbral: { value: c.apariencia ? Math.max(this.umbral, ALFA_MINIMA_PICK) : 0 } },
+        vertexShader: m.vertexShader,
         fragmentShader: FRAG_PICK,
         // Sin mezcla y CON profundidad: es lo que hace que gane la de delante.
         transparent: false,
@@ -863,6 +881,17 @@ export class Splats {
       }
     }
     return conFdi.some(c => c.piezas.includes(leido)) ? leido : null;
+  }
+
+  /** De qué código a qué código se ven las gaussianas de una capa, o `null` si no se ve ninguna que lo lleve. */
+  private codigosVisibles(c: Capa, p: Points): [number, number] | null {
+    // Se mira `encendida` y no `p.visible`: la capa de apariencia esta encendida en el
+    // panel y su geometria es invisible a proposito, porque la dibuja el rasterizador.
+    if (c.conFdi) return c.encendida ? [this.encia ? 0 : 1, 255] : null;
+    if (c.apariencia || !p.geometry.hasAttribute('fdi')) return null;
+    if (c.encendida) return [1, 255];
+    // Con la capa de raíces quitada se ve la de la pieza elegida, y nada más.
+    return this.resaltada === null ? null : [this.resaltada, this.resaltada];
   }
 
   enciende(id: string, visible: boolean): void {
@@ -948,6 +977,7 @@ export class Splats {
 
   /** Quita todas las capas. Se llama al abrir otro contenedor. */
   limpia(): void {
+    this.encia = true;
     for (const p of this.nubes.values()) {
       this.scene.remove(p);
       p.geometry.dispose();
