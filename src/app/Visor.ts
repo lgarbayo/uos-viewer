@@ -25,6 +25,7 @@ import { leePly, type CampoPly } from '../uos/Ply';
 import { campoDesdeSplats, plyDesdeCampo } from '../uos/SplatsKhr';
 import { Apariencia, UMBRAL_ALFA_255 } from './Apariencia';
 import { clasificaCapa, type ColumnaGS, type DescriptorGS } from './Capas';
+import { DienteEntero } from './DienteEntero';
 import { Escena } from './Escena';
 import {
   campoDelEscaner, campoDeMalla, cuentaConPieza, indicesDelEscaner, leeNormalesGlb, motivoSinCorrespondencia,
@@ -32,7 +33,7 @@ import {
 } from './Escaner';
 import { mideCortes, type Cortes } from './Espaciado';
 import { coloca, marcosDe, type Colocacion, type MarcosDeVisita } from './Marcos';
-import { compruebaApariencia, Splats, type Composicion } from './Splats';
+import { compruebaApariencia, escalaDe, Splats, type Composicion } from './Splats';
 import { Superficie, type InfoSuperficie } from './Superficie';
 
 /** Falso color por capa del campo de DENSIDAD. NO significa tejido: distingue capas. */
@@ -275,6 +276,8 @@ export class Visor {
   readonly apariencia = new Apariencia();
   /** La superficie del escaneo con luz. Se prepara al cargar y sólo se ve si se pide con `ponLuz`. */
   private readonly superficie: Superficie;
+  /** Lo que el CBCT ve de la pieza elegida, debajo de su corona. */
+  private readonly diente: DienteEntero;
   private conLuz = false;
   /** La caja de esa superficie, desde que se carga: para encuadrar un caso que sólo traiga eso. */
   private cajaMalla: Box3 | null = null;
@@ -293,6 +296,7 @@ export class Visor {
     this.escena = new Escena(this.lienzo);
     this.splats = new Splats(this.escena.scene);
     this.superficie = new Superficie(this.escena.scene);
+    this.diente = new DienteEntero(this.escena.scene);
     this.bucle();
   }
 
@@ -301,6 +305,7 @@ export class Visor {
     // La escala de los splats depende del alto del lienzo y del `fov`, y los dos cambian
     // en vivo: al redimensionar y al aplicar una vista guardada.
     this.splats.sincroniza(this.lienzo.height || 1, this.escena.camera);
+    this.diente.sincroniza(this.escena.camera, ...escalaDe(this.lienzo.height || 1, this.escena.camera));
     this.escena.dibuja();
     if (this.conLuz) this.apariencia.ordena(this.escena.renderer, this.escena.camera);
     this.fotograma = requestAnimationFrame(this.bucle);
@@ -324,6 +329,7 @@ export class Visor {
     return this.apariencia.dispose().finally(() => {
       this.splats.dispose();
       this.superficie.dispose();
+      this.diente.dispose();
       this.escena.dispose();
     });
   }
@@ -336,6 +342,7 @@ export class Visor {
     this.conLuz = false;
     this.cajaMalla = null;
     this.superficie.limpia();
+    this.diente.limpia();
     this.splats.limpia();
     await this.apariencia.limpia();
     return gen;
@@ -650,7 +657,9 @@ export class Visor {
     this.splats.añade(id, 'raíces del CBCT', sub, t.tonoRaiz, {
       matriz: colocacion.matriz, medida: true, ganancia: GANANCIA_RAIZ, composicion: t.raiz,
       nota: 'densidad medida del CBCT; el corte lo hace un modelo (Capa 3)',
+      piezas: idx.map((i) => region[i]!),
     });
+    this.splats.ponBrilloGris(t.brilloGris);
     this.splats.enciende(id, true);
     this.raicesId = id;
     const piezas = [...new Set(idx.map((i) => region[i]!))].sort((a, b) => a - b);
@@ -770,6 +779,7 @@ export class Visor {
     this.escena.ponFondo(t.centro, t.borde);
     this.apariencia.ponBrilloGris(t.brilloGris);
     this.superficie.ponBrilloGris(t.brilloGris);
+    this.splats.ponBrilloGris(t.brilloGris);
     if (this.huesoId) this.splats.ponComposicion(t.hueso, t.tonoHueso, this.huesoId);
     if (this.raicesId) this.splats.ponComposicion(t.raiz, t.tonoRaiz, this.raicesId);
   }
@@ -821,18 +831,25 @@ export class Visor {
   /**
    * Enciende una pieza y apaga el resto. `null` las devuelve todas.
    *
-   * A los DOS: `splats` guarda el estado y resalta el campo de densidad si está encendido;
-   * `apariencia` es quien de verdad se ve, y aísla la pieza apagando las demás escenas.
+   * A todos: `splats` guarda el estado y apaga las demás raíces; `apariencia` es quien de verdad
+   * se ve, y aísla la pieza apagando las demás escenas; y `diente` enseña la suya entera, también
+   * con la capa de raíces quitada.
    */
   resalta(fdi: number | null): void {
     this.splats.resalta(fdi);
     this.apariencia.resalta(fdi);
     this.superficie.resalta(fdi);
+    this.diente.pon(fdi === null || !this.raicesId ? null : this.splats.piezaDe(this.raicesId, fdi));
   }
 
   /** El centro de una pieza en el marco de la escena, o `null` si nada de lo dibujado la numera. */
   centroDe(fdi: number): Vector3 | null {
     return this.splats.centroDe(fdi);
+  }
+
+  /** El de la pieza entera, raíz incluida, que es lo que se ve al elegirla. `null` si el CBCT no la trae. */
+  centroEntero(fdi: number): Vector3 | null {
+    return this.raicesId ? this.splats.centroDe(fdi, this.raicesId) : null;
   }
 
   /**

@@ -211,8 +211,9 @@ export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
   const generales: VistaJSON[] = [];
   for (const v of vistas) {
     const fdi = Number(/pieza_(\d\d)(?!\d)/.exec(v.id)?.[1]);
-    if (fdi && !vistaDePieza.has(fdi)) vistaDePieza.set(fdi, { ...v, camera: entreVecinas(v.camera) });
-    else generales.push(v);
+    if (fdi && !vistaDePieza.has(fdi)) {
+      vistaDePieza.set(fdi, { ...v, camera: entreVecinas(v.camera, visor.centroEntero(fdi)) });
+    } else generales.push(v);
   }
 
   // Si el contenedor no trae `region_id`, no hay selección y la interfaz no promete una
@@ -276,11 +277,19 @@ export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
  */
 const ALTO_PIEZA = 40;
 
-/** La cámara guardada de una pieza, más atrás si se pega demasiado. Mira lo mismo y desde el mismo lado. */
-export function entreVecinas(c: Camara): Camara {
+/**
+ * La cámara guardada de una pieza, más atrás si se pega demasiado. Mira lo mismo y desde el mismo lado.
+ *
+ * `entera`: el centro de la pieza con su raíz, si se va a ver. El emisor mira a la corona, y la punta se
+ * saldría de la pantalla: la cámara sube o baja hasta él.
+ */
+export function entreVecinas(c: Camara, entera: Vector3 | null = null): Camara {
   const mira = new Vector3().fromArray(c.target), atras = new Vector3().fromArray(c.position).sub(mira);
+  const arriba = new Vector3().fromArray(c.up).normalize();
+  if (entera) mira.addScaledVector(arriba, entera.clone().sub(mira).dot(arriba));
   const minima = ALTO_PIEZA / 2 / Math.tan((c.fov ?? FOV_GRADOS) * Math.PI / 360);
-  return { ...c, position: mira.add(atras.setLength(Math.max(atras.length(), minima))).toArray() };
+  return { ...c, target: mira.toArray(),
+    position: mira.add(atras.setLength(Math.max(atras.length(), minima))).toArray() };
 }
 
 /**

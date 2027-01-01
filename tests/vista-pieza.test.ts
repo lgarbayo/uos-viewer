@@ -22,6 +22,14 @@ describe('la vista guardada de una pieza', () => {
     }
   });
 
+  it('si también se ve la raíz, sube o baja hasta el centro del diente entero, sin irse a un lado', () => {
+    for (const [alto, torcida] of [[12, 1], [-9, 2]] as const) {
+      const c = entreVecinas({ ...deCerca, up: [0, 0, torcida] }, new Vector3(4, 7, alto));
+      expect(c.target).toEqual([1, 2, alto]);
+      expect(hacia(c).distanceTo(hacia(entreVecinas(deCerca)))).toBeLessThan(1e-9);
+    }
+  });
+
   it('si el emisor ya la guardó más lejos, se queda donde está', () => {
     const lejos: Camara = { ...deCerca, position: [10, -90, 40] };
     expect(hacia(entreVecinas(lejos)).distanceTo(hacia(lejos))).toBeLessThan(1e-9);

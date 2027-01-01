@@ -35,7 +35,7 @@ import { enWorker, gaussianasDeColor, juntaPrimitivas } from './Regenera';
  * por la misma superficie medida dos veces, y manda el escáner, que mide mejor. Es el error que el
  * emisor admite entre las dos modalidades; si hay más, la del CBCT asoma, y debe verse.
  */
-const ADELANTO_MM = 1.5;
+export const ADELANTO_MM = 1.5;
 
 const VERTEX = /* glsl */ `
   attribute vec4 tono;
