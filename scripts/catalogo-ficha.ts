@@ -32,14 +32,20 @@ const trozos = (celda: string, sep: string | RegExp): string[] =>
 const pares = (celda: string): [string, string][] => trozos(celda, '|').filter((t) => t !== '*')
   .map((t) => [t.slice(0, t.indexOf(':')).trim(), t.slice(t.indexOf(':') + 1).trim()]);
 
+const conMayuscula = (x: string): string => x.charAt(0).toUpperCase() + x.slice(1);
+
 /**
- * El inglés de la tabla es la frase que imprime el spec. Se le quita lo que habla a quien rellena la
- * ficha. Los campos que guarda el manifiesto traen ahí su ruta, y su nombre es el del propio campo.
+ * El inglés de la tabla es la frase que imprime el spec, y habla también a quien rellena la ficha. Para quien
+ * la lee, detrás del nombre sólo queda qué quiere decir el signo de un número. Lo que quiere decir `absent` va
+ * aparte, como en español. Los campos que guarda el manifiesto traen ahí su ruta, y su nombre es el del campo.
  */
-function nombreEnIngles(f: Fila): string {
-  const deCodigo = f['name']!.replaceAll('_', ' ').replace('cbct', 'CBCT');
-  return f['type'] === 'manifest' ? deCodigo[0]!.toUpperCase() + deCodigo.slice(1)
-    : f['en']!.replace(', one entry each', '').replaceAll('`', '');
+function enIngles(f: Fila): { en: string; nadaEn?: string } {
+  if (f['type'] === 'manifest') return { en: conMayuscula(f['name']!.replaceAll('_', ' ').replace('cbct', 'CBCT')) };
+  const [nombre, ...aclara] = f['en']!.replaceAll('`', '')
+    .replace(/, one entry each|, never the full date|, the number only|: the tab is the value.*/, '').split('; ');
+  const ausente = aclara.find((x) => x.startsWith('absent is '));
+  return { en: [nombre, ...aclara.filter((x) => /^(positive|negative) /.test(x))].join('; '),
+    ...(ausente ? { nadaEn: conMayuscula(ausente.slice('absent is '.length)) } : {}) };
 }
 
 function campo(f: Fila): object {
@@ -47,7 +53,7 @@ function campo(f: Fila): object {
   const escalas = pares(f['scales']!).map(([e, valores]) => [e, trozos(valores, ' ')]);
   return {
     grupo: f['group'], tipo: f['type'], niveles: trozos(f['levels']!, ' '),
-    es: f['es'], en: nombreEnIngles(f),
+    es: f['es']!.replace(/, solo el número$|: la muestra y su guía$/, ''), ...enIngles(f),
     ...(f['unit'] ? { unidad: f['unit'] } : {}),
     ...(f['min'] ? { min: Number(f['min']), max: Number(f['max']) } : {}),
     ...(f['repeat'] ? { repite: true } : {}),
