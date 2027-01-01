@@ -92,6 +92,7 @@ const es = {
       medida, en marfil de visualización</>,
   modeloNoDeclarado: 'modelo no declarado',
   dienteEntero: 'es el diente entero del CBCT, corona incluida: lo que asoma por encima de la encía lo tapa el escáner',
+  alElegir: 'Al elegir una pieza se ve la suya, aunque esta casilla esté quitada. Si trae un trozo de la de al lado, es que el modelo le puso su número',
   hueso: 'Hueso y raíces',
   densidad: (medida: boolean, id: ReactNode) => <>densidad {medida ? 'medida' : 'no medida'}{' '}
     {id}, en gris de visualización: es tejido duro, no una segmentación del hueso</>,
@@ -174,6 +175,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
         density, in display ivory</>,
     modeloNoDeclarado: 'model not declared',
     dienteEntero: 'it is the whole tooth from the CBCT, crown included: what rises above the gingiva is covered by the scan',
+    alElegir: 'Picking a tooth shows its own, even with this box off. If it carries a bit of the one next to it, the model gave that bit its number',
     hueso: 'Bone and roots',
     densidad: (medida, id) => <>{medida ? 'measured' : 'not measured'} density from {id}, in display
       gray: it is hard tissue, not a bone segmentation</>,
@@ -374,6 +376,7 @@ export function Procedencia({
                 capaDe(caso.raices.de))}
             </div>
             <div className="nota">{t.dienteEntero}</div>
+            <div className="nota">{t.alElegir}</div>
           </li>
         )}
         {hueso && reg && (

@@ -41,7 +41,7 @@ Lo demás lo ha puesto el programa, también lo que está mal:
 - **El CBCT se coloca solo sobre el escaneo.** Aquí se sabe cuál era su sitio, porque el paciente es
   inventado: se aparta 0,2 mm de mediana, y 0,5 en el peor punto. En una persona eso no se sabe.
 - **«Raíces» lleva también algún trocito de hueso**, junto a las puntas, con el número del diente de al
-  lado. Es alrededor del 1 % de los puntos.
+  lado. Es alrededor del 1 % de los puntos. Al elegir ese diente, se ven con él.
 
 | Modo oscuro | Modo claro |
 |---|---|
@@ -469,9 +469,21 @@ avisa en la consola. Un test comprueba las anclas contra la biblioteca instalada
 dibujarse un borde: el contorno de un diente cae en el margen gingival, que es justo lo que
 interesa mirar.
 
+**Y la pieza pulsada se ve entera, con su raíz**, aunque la capa de raíces esté quitada
+(`DienteEntero.ts`). El mismo número la encuentra en las dos medidas: la corona es la del escáner,
+y debajo van las gaussianas del CBCT que llevan ese número. Van todas y ninguna más: si el modelo se
+lo puso a un trozo del diente de al lado, también se ve. Las demás raíces pasan a gris, y al soltar
+la pieza todo vuelve a como estaba.
+
+Lo que pone el visor es cómo se ve esa raíz: más opaca que en su capa, en marfil y con relieve, que
+sale de hacia dónde cae la densidad. Por eso sus gaussianas sí se ordenan, de la más lejana a la más
+cercana. Donde se juntan la corona del escáner y la del CBCT se ve la del escáner, que mide mejor. Y
+la encía, si está puesta, tapa la raíz.
+
 **Y la cámara va a la vista que el emisor guardó para esa pieza, sin pegarse.** El emisor la encuadra
 al ras del diente, y tan cerca las gaussianas son manchas. Si abarca menos de 40 mm de alto, el visor
-se aleja hasta ahí (`Caso.entreVecinas`): el diente sale nítido y entre sus vecinos.
+se aleja hasta ahí (`Caso.entreVecinas`): el diente sale nítido y entre sus vecinos. Y como el emisor mira
+a la corona, si se ve también la raíz la cámara sube o baja hasta el centro del diente entero.
 
 **Y `Splats` conserva la geometría de la apariencia, invisible**, para dos cosas que el
 rasterizador no da: la caja de encuadre y el pase de selección contra `region_id`. El
@@ -616,9 +628,10 @@ superficie del escaneo va aparte, con su botón: ver [Con luz y brillo](#con-luz
   numerar solo el compuesto, que lleva esas mismas gaussianas con `source_modality = 0`:
   entonces salen de él, y se ven igual. Solo se dibujan si el contenedor las numera: en
   agosto son 236.261; noviembre no numera ninguna y la capa no aparece. Es el diente entero
-  del CBCT, corona incluida: por encima de la encía lo tapa el escáner. En oscuro no suman luz como el hueso: cada gaussiana tapa un poco lo
-  que hay detrás con su marfil (`dst · (1 − α) + marfil · α`). Sumando, donde se cruzaban varias raíces
-  salía una mancha blanca. Tampoco hay que ordenarlas, porque todas llevan el mismo marfil. En claro
+  del CBCT, corona incluida: por encima de la encía lo tapa el escáner. En oscuro no suman luz
+  como el hueso: cada gaussiana tapa un poco lo que hay detrás con su marfil
+  (`dst · (1 − α) + marfil · α`). Sumando, donde se cruzaban varias raíces salía una mancha
+  blanca. Tampoco hay que ordenarlas, porque todas llevan el mismo marfil. En claro
   absorben en gris cálido y no en ámbar: el amarillo es del conducto, y ninguna otra capa puede llevarlo.
 - **Conductos nerviosos**: amarillo reservado. **Ningún contenedor trae hoy esa capa**, y el
   visor (Layer 1) no la infiere. El panel lo dice en vez de callarlo. Dibujarla exige que

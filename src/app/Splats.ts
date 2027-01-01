@@ -45,6 +45,7 @@ import {
 } from 'three';
 
 import type { CampoPly } from '../uos/Ply';
+import type { GaussianasDePieza } from './DienteEntero';
 import { mideEspaciado, mideRejilla, reparte, type Reparto } from './Espaciado';
 
 /**
@@ -193,11 +194,19 @@ const VERTEX = /* glsl */ `
   // 1 = perspectiva (el tamano cae con la distancia), 0 = ortografica (no cae).
   uniform float perspectiva;
   uniform float alFondo;
+  #ifdef POR_PIEZA
+    attribute float fdi;
+    uniform float resaltada;
+  #endif
   void main() {
     vAlfa = clamp(sigma * ganancia * grosor, 0.0, 1.0);
     vec4 vista = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * vista;
     if (alFondo > 0.5) gl_Position.z = gl_Position.w * 0.999999;
+    #ifdef POR_PIEZA
+      // La elegida la dibuja DienteEntero: aquí se saca de la pantalla.
+      if (abs(fdi - resaltada) < 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    #endif
     // El tamaño es la proyección de VERDAD y no una constante a ojo: un radio r a
     // distancia d ocupa r * altura / (2 * tan(fov/2)) / d pixeles. Ver el comentario de
     // TAMANO_MAXIMO, que es donde se explica por que esto importaba tanto.
@@ -211,6 +220,11 @@ const FRAGMENT = /* glsl */ `
   precision mediump float;
   varying float vAlfa;
   uniform vec3 tono;
+  #ifdef POR_PIEZA
+    // La misma precisión que en el de vértices: si no, el programa no enlaza.
+    uniform highp float resaltada;
+    uniform float brilloGris;
+  #endif
   void main() {
     // Perfil gaussiano dentro del punto: sin esto el splat es un cuadrado y el campo
     // entero se ve como una malla de píxeles.
@@ -218,7 +232,12 @@ const FRAGMENT = /* glsl */ `
     float r2 = dot(d, d) * 4.0;
     if (r2 > 1.0) discard;
     float alfa = vAlfa * exp(-2.5 * r2);
-    gl_FragColor = vec4(tono * alfa, alfa);
+    vec3 color = tono;
+    #ifdef POR_PIEZA
+      // Las no elegidas, en el mismo gris que sus coronas. Ver Gris.ts.
+      if (resaltada >= 0.0) color = vec3(dot(tono, vec3(0.2126, 0.7152, 0.0722)) * brilloGris);
+    #endif
+    gl_FragColor = vec4(color * alfa, alfa);
   }
 `;
 
@@ -383,6 +402,24 @@ function _reparto(campo: CampoPly, ganancia: number): Reparto {
     : { cuantas, separacion: 0, grosor: 0 };
 }
 
+/** Cuántos píxeles ocupa un milímetro: a 1 mm de la cámara si hay perspectiva (1), o siempre si no (0). */
+export function escalaDe(
+  alturaPx: number, camara: PerspectiveCamera | OrthographicCamera,
+): [escala: number, perspectiva: number] {
+  // ⚠️ **`alturaPx` es del BUFFER DE DIBUJO, no del CSS.** `gl_PointSize` va en pixeles
+  // de dispositivo: pasando el alto en pixeles CSS, en una pantalla HiDPI los splats
+  // salian a la mitad de su tamano.
+  const orto = (camara as OrthographicCamera).isOrthographicCamera === true;
+  // En perspectiva, un radio r a distancia d ocupa `escala * r / d` pixeles. En
+  // ortografica no hay distancia: el frustum entero mide `top - bottom` en unidades de
+  // mundo y se reparte en `alturaPx`, asi que la escala es constante.
+  const escala = orto
+    ? (alturaPx * (camara as OrthographicCamera).zoom)
+      / ((camara as OrthographicCamera).top - (camara as OrthographicCamera).bottom)
+    : alturaPx / (2 * Math.tan(((camara as PerspectiveCamera).fov / 2) * (Math.PI / 180)));
+  return [escala, orto ? 0 : 1];
+}
+
 export class Splats {
   private readonly nubes = new Map<string, Points>();
   readonly capas: Capa[] = [];
@@ -420,10 +457,15 @@ export class Splats {
       composicion?: Composicion;
       /** Va siempre detrás de la superficie del escaneo, esté donde esté. Ver `Superficie`. */
       alFondo?: boolean;
+      /**
+       * De qué pieza es cada gaussiana. Con ella, al elegir una las demás pasan a gris y la elegida deja de
+       * dibujarse en esta capa: la enseña `DienteEntero`.
+       */
+      piezas?: ArrayLike<number>;
     } = {},
   ): void {
     const { origen, medida = false, nota = '', matriz, ganancia = GANANCIA_DISPLAY,
-      composicion = 'emision', alFondo = false } = opciones;
+      composicion = 'emision', alFondo = false, piezas } = opciones;
     const { x, y, z, density } = campo.columnas;
     if (!x || !y || !z || !density) {
       throw new Error(
@@ -460,10 +502,17 @@ export class Splats {
     g.setAttribute('position', new BufferAttribute(pos, 3));
     g.setAttribute('sigma', new BufferAttribute(sigma, 1));
     g.setAttribute('radio', new BufferAttribute(radio, 1));
+    // Con el MISMO `idx` que las posiciones, como en la apariencia.
+    if (piezas) {
+      const fdi = Uint8Array.from({ length: m }, (_, i) => piezas[idx ? idx[i]! : i]!);
+      g.setAttribute('fdi', new BufferAttribute(fdi, 1));
+    }
     const puntos = new Points(
       g,
       new ShaderMaterial({
+        defines: piezas ? { POR_PIEZA: '' } : {},
         uniforms: {
+          ...(piezas ? { resaltada: { value: -1.0 }, brilloGris: { value: 1.0 } } : {}),
           tono: { value: tono },
           ganancia: { value: ganancia },
           grosor: { value: grosor },
@@ -664,16 +713,35 @@ export class Splats {
   /**
    * El centro de una pieza, en el marco de la escena: la mediana de sus gaussianas en cada eje.
    *
-   * La mediana y no la media, para que una mota numerada lejos del diente no la mueva.
+   * La mediana y no la media, para que una mota numerada lejos del diente no la mueva. Sin `id`, en la
+   * primera capa donde se pueda elegir esa pieza.
    */
-  centroDe(fdi: number): Vector3 | null {
-    const p = this.nubes.get(this.capas.find((c) => c.conFdi && c.piezas.includes(fdi))?.id ?? '');
-    if (!p) return null;
-    const pos = p.geometry.getAttribute('position'), codigo = p.geometry.getAttribute('fdi');
-    const suyas = Array.from({ length: pos.count }, (_, i) => i).filter((i) => codigo.getX(i) === fdi);
+  centroDe(fdi: number, id = this.capas.find((c) => c.conFdi && c.piezas.includes(fdi))?.id ?? ''): Vector3 | null {
+    const p = this.nubes.get(id), suyas = this.indicesDe(id, fdi);
+    if (!p || !suyas.length) return null;
+    const pos = p.geometry.getAttribute('position');
     const mediana = (eje: 0 | 1 | 2): number =>
       suyas.map((i) => pos.getComponent(i, eje)).sort((a, b) => a - b)[suyas.length >> 1]!;
     return new Vector3(mediana(0), mediana(1), mediana(2)).applyMatrix4(p.matrix);
+  }
+
+  /** Cuáles de las gaussianas de una capa llevan el código de esa pieza. Ninguna, si la capa no las numera. */
+  private indicesDe(id: string, fdi: number): number[] {
+    const codigo = this.nubes.get(id)?.geometry.attributes['fdi'];
+    return codigo ? Array.from({ length: codigo.count }, (_, i) => i).filter((i) => codigo.getX(i) === fdi) : [];
+  }
+
+  /** Las gaussianas de una pieza en una capa que las numere, en el marco de esa capa. `null` si no tiene. */
+  piezaDe(id: string, fdi: number): GaussianasDePieza | null {
+    const p = this.nubes.get(id), suyas = this.indicesDe(id, fdi);
+    if (!p || !suyas.length) return null;
+    const { position, sigma, radio } = p.geometry.attributes;
+    return {
+      pos: Float32Array.from(suyas.flatMap((i) => [position!.getX(i), position!.getY(i), position!.getZ(i)])),
+      sigma: Float32Array.from(suyas, (i) => sigma!.getX(i)),
+      lado: radio!.getX(suyas[0]!),
+      matriz: p.matrix,
+    };
   }
 
   /** La primera capa que sea APARIENCIA, que es la que se enseña por defecto. */
@@ -815,21 +883,11 @@ export class Splats {
    * escala congelada, los splats quedarían del tamaño de otra cámara.
    */
   sincroniza(alturaPx: number, camara: PerspectiveCamera | OrthographicCamera): void {
-    // ⚠️ **`alturaPx` es del BUFFER DE DIBUJO, no del CSS.** `gl_PointSize` va en pixeles
-    // de dispositivo: pasando el alto en pixeles CSS, en una pantalla HiDPI los splats
-    // salian a la mitad de su tamano.
-    const orto = (camara as OrthographicCamera).isOrthographicCamera === true;
-    // En perspectiva, un radio r a distancia d ocupa `escala * r / d` pixeles. En
-    // ortografica no hay distancia: el frustum entero mide `top - bottom` en unidades de
-    // mundo y se reparte en `alturaPx`, asi que la escala es constante.
-    const escala = orto
-      ? (alturaPx * (camara as OrthographicCamera).zoom)
-        / ((camara as OrthographicCamera).top - (camara as OrthographicCamera).bottom)
-      : alturaPx / (2 * Math.tan(((camara as PerspectiveCamera).fov / 2) * (Math.PI / 180)));
+    const [escala, perspectiva] = escalaDe(alturaPx, camara);
     for (const p of this.nubes.values()) {
       const u = (p.material as ShaderMaterial).uniforms;
       u['escala']!.value = escala;
-      if (u['perspectiva']) u['perspectiva'].value = orto ? 0.0 : 1.0;
+      if (u['perspectiva']) u['perspectiva'].value = perspectiva;
     }
   }
 
@@ -877,6 +935,14 @@ export class Splats {
       const m = p.material as ShaderMaterial;
       aplicaComposicion(m, modo);
       m.uniforms['tono']!.value = tono;
+    }
+  }
+
+  /** El brillo del gris de las raíces no elegidas. Lo pone el tema. Ver `Apariencia.ponBrilloGris`. */
+  ponBrilloGris(k: number): void {
+    for (const p of this.nubes.values()) {
+      const u = (p.material as ShaderMaterial).uniforms['brilloGris'];
+      if (u) u.value = k;
     }
   }
 

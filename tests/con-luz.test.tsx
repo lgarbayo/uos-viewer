@@ -146,6 +146,14 @@ describe('«Qué se ve» con la luz puesta', () => {
     expect(t).not.toContain('color de la apariencia 3DGS');
   });
 
+  it('dice que al elegir una pieza se ve su raíz, y que su número lo puso un modelo', () => {
+    const c = caso({ raices: { ...raices, modelo: 'otro-modelo' } });
+    expect(panel(null, c)).toContain('que asset.seg_field asigna a una pieza (otro-modelo');
+    expect(panel(null, c)).toContain('Al elegir una pieza se ve la suya, aunque esta casilla esté quitada');
+    expect(panel(null, c, 'en')).toContain('Picking a tooth shows its own, even with this box off');
+    expect(panel(null)).not.toContain('Al elegir una pieza');
+  });
+
   it('dice que las raíces siguen siendo gaussianas, sólo si las hay', () => {
     expect(panel(info(), caso({ raices }))).toContain('Las raíces y el hueso siguen siendo gaussianas del CBCT');
     expect(panel(info())).not.toContain('siguen siendo gaussianas');

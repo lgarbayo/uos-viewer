@@ -406,7 +406,7 @@ describe('los reparos del contenedor', () => {
 describe('el caso entero', () => {
   /** Lo que `abreCaso` pide del visor, sin dibujar nada. */
   const visor = { vacia: async () => 1, encuadra: vi.fn(), caja: new Box3(), escena: { aplicaVista: vi.fn() },
-    splats: { capas: [], hayFdi: false }, apariencia: { sinAislar: [] },
+    splats: { capas: [], hayFdi: false }, apariencia: { sinAislar: [] }, centroEntero: () => null,
     carga: async () => ({ marcos: { escena: 'frame.ios_master' }, avisos: [] }) } as unknown as Visor;
   const caso = async (o: OpcionesCaso) => {
     const uos = await abre(casoSintetico({ porCorona: 4, paso: 6, ...o }));
