@@ -94,7 +94,7 @@ describe('«Qué se ve» con la luz puesta', () => {
   const panel = (superficie: InfoSuperficie | null, c = caso(), idioma: Idioma = 'es') => texto(pinta(Procedencia,
     { caso: c, superficie, huesoVisible: true, alCambiarHueso: nada, enciaVisible: false, alCambiarEncia: nada,
       raicesVisibles: true, alCambiarRaices: nada }, idioma));
-  const raices = { id: 'asset.composite', de: 'asset.seg_composite', modelo: null, n: 10, piezas: [11] };
+  const raices = { id: 'asset.field', de: 'asset.seg_field', modelo: null, n: 10, piezas: [11] };
 
   it('dice de qué malla es la superficie, y del color lo mismo que con las gaussianas', () => {
     const con = panel(info()), sin = panel(null);

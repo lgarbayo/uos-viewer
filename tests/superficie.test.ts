@@ -289,12 +289,12 @@ describe('qué se ve en cada modo', () => {
     expect((await carga(visor)).malla).toBe('asset.scene');
     await prepara(visor);
     const delCbct = () => visor.splats.capas.filter((c) => c.encendida && !c.soloSeleccion).map((c) => c.id);
-    expect(delCbct()).toEqual(['asset.field', 'asset.composite#raices']);
+    expect(delCbct()).toEqual(['asset.field', 'asset.field#raices']);
     expect([gaussianas(visor).visible, malla(visor)!.visible]).toEqual([true, false]);
     visor.ponLuz(true);
     expect([gaussianas(visor).visible, malla(visor)!.visible]).toEqual([false, true]);
     // El hueso y las raíces, igual en los dos.
-    expect(delCbct()).toEqual(['asset.field', 'asset.composite#raices']);
+    expect(delCbct()).toEqual(['asset.field', 'asset.field#raices']);
     visor.ponLuz(false);
     expect([gaussianas(visor).visible, malla(visor)!.visible]).toEqual([true, false]);
   });

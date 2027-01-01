@@ -95,9 +95,9 @@ export const TEMA_3D: Record<Tema, {
  */
 const GANANCIA_RAIZ = 0.2;
 
-/** Las raíces del CBCT: las gaussianas de CBCT del compuesto que su `derived_seg` numera. */
+/** Las raíces del CBCT: las gaussianas del campo que su `derived_seg` numera. */
 export interface InfoRaices {
-  /** El compuesto de donde salen. */
+  /** La capa de donde salen: el campo, o el compuesto de un contenedor antiguo que sólo numere ése. */
   readonly id: string;
   /** El `derived_seg` que las separa del hueso. */
   readonly de: string;
@@ -191,8 +191,8 @@ export interface NumeracionEscaner {
   readonly motivo: string | null;
 }
 
-/** El compuesto CBCT + escáner, guardado durante la carga por si hace falta para las coronas. */
-interface Compuesto {
+/** Una capa de densidad ya colocada, con lo que la numera: el campo del CBCT o el compuesto con el escáner. */
+interface CapaNumerada {
   readonly id: string;
   readonly campo: CampoPly;
   readonly colocacion: Colocacion;
@@ -378,13 +378,24 @@ export class Visor {
     let hueso: InfoHueso | null = null;
     let escaner: InfoEscaner | null = null;
     let etiquetas: string | null = null;
-    /** El compuesto CBCT + escáner, por si hace falta para las coronas. */
-    let compuesto: Compuesto | null = null;
+    /** El compuesto CBCT + escáner, por si hace falta para las coronas o para las raíces. */
+    let compuesto: CapaNumerada | null = null;
     /** Las coronas del escáner que había y no se pintaron, y por qué. */
     let escanerFallido: { id: string; motivo: string } | null = null;
     let compuestoDescartado: { id: string; motivo: string } | null = null;
     /** El primer GLB con triángulos en el marco de la escena: la superficie que midió el escáner. */
     let malla: Asset | null = null;
+    // ⚠️ **Las raíces: la densidad MEDIDA del CBCT, separada del hueso por un modelo.** No se inventa
+    // nada: la densidad y la posición son las medidas; lo que es Capa 3 es el corte, y la interfaz lo dice.
+    let raices: InfoRaices | null = null;
+    const raicesDe = (capa: CapaNumerada): void => {
+      try {
+        raices ??= this.pintaRaices(capa);
+      } catch (e) {
+        avisos.push(`${capa.id}: las raíces del CBCT no se pudieron separar: ` +
+          (e instanceof Error ? e.message : String(e)));
+      }
+    };
 
     let deGlb = false;
     for (const escena of uos.de('mesh_gs_scene').filter(
@@ -502,15 +513,16 @@ export class Visor {
             if (esCompuesto && compuesto === null) compuestoDescartado ??= { id: a.id, motivo };
             continue;
           }
+          const numerada: CapaNumerada = { id: a.id, campo, colocacion, etiquetas: inferred
+            ? { id: inferred.asset.id, modelo: inferred.meta.model?.name ?? null,
+              vocabulario: inferred.meta.encoding?.vocabulary ?? null } : null };
           if (compuesto === null && esCompuesto) {
             // ⚠️ **Sólo el gemelo MEDIDO.** Las coronas se rotulan «forma medida del escáner»,
             // y eso sólo es verdad si el sidecar lo declara (`measured: true`) con un perfil
             // de medida. Un compuesto ajustado (`*-fitted`) trae escalas de un ajuste, y no se
             // pinta como si fueran del escáner.
             if (clase.medida) {
-              compuesto = { id: a.id, campo, colocacion, etiquetas: inferred
-                ? { id: inferred.asset.id, modelo: inferred.meta.model?.name ?? null,
-                  vocabulario: inferred.meta.encoding?.vocabulary ?? null } : null };
+              compuesto = numerada;
             } else {
               compuestoDescartado ??= { id: a.id, motivo: `perfil \`${d.profile}\`` +
                 (d.measured === true ? '' : ', sin `measured: true`') +
@@ -542,6 +554,7 @@ export class Visor {
               encendidaDeSalida };
             this.splats.enciende(a.id, encendidaDeSalida);
             this.huesoId = a.id;
+            raicesDe(numerada);
           }
         }
       } catch (e) {
@@ -582,19 +595,8 @@ export class Visor {
         compuestoDescartado.motivo);
     }
 
-    // ⚠️ **Las raíces: la densidad MEDIDA del CBCT, separada del hueso por un modelo.** Son
-    // las gaussianas de CBCT del compuesto (`source_modality = 0`) que su `derived_seg`
-    // numera como pieza. No se inventa nada: la densidad y la posición son las medidas; lo
-    // que es Capa 3 es el corte, y la interfaz lo dice.
-    let raices: InfoRaices | null = null;
-    if (compuesto?.etiquetas) {
-      try {
-        raices = this.pintaRaices(compuesto);
-      } catch (e) {
-        avisos.push(`${compuesto.id}: las raíces del CBCT no se pudieron separar: ` +
-          (e instanceof Error ? e.message : String(e)));
-      }
-    }
+    // Un contenedor antiguo puede numerar sólo el compuesto, que lleva esas mismas gaussianas del CBCT.
+    if (compuesto?.campo.columnas['source_modality']) raicesDe(compuesto);
 
     // ⚠️ **La encía, oculta de salida si se puede separar.** Es lo que deja ver los dientes
     // solos dentro del cristal. El corte es la numeración (Capa 3): el código 0 es «sin
@@ -623,14 +625,14 @@ export class Visor {
       etiquetas, malla: malla?.id ?? null };
   }
 
-  /** Pinta las raíces del CBCT como capa de densidad aparte. Ver `carga`. */
-  private pintaRaices(compuesto: Compuesto): InfoRaices | null {
-    const { campo, colocacion } = compuesto;
-    const modalidad = campo.columnas['source_modality'];
+  /** Pinta las raíces del CBCT como capa de densidad aparte, si algo las numera. Ver `carga`. */
+  private pintaRaices({ id: de, campo, colocacion, etiquetas }: CapaNumerada): InfoRaices | null {
     const region = campo.columnas['region_id'];
-    if (!modalidad || !region || !compuesto.etiquetas) return null;
+    if (!region || !etiquetas) return null;
+    // En el compuesto van también las del escáner, que no son del CBCT. El campo no trae esa columna.
+    const modalidad = campo.columnas['source_modality'];
     const idx: number[] = [];
-    for (let i = 0; i < campo.n; i++) if (modalidad[i] === 0 && region[i]! > 0) idx.push(i);
+    for (let i = 0; i < campo.n; i++) if (region[i]! > 0 && !modalidad?.[i]) idx.push(i);
     if (idx.length === 0) return null;
     const columnas: Record<string, Float32Array> = {};
     for (const k of ['x', 'y', 'z', 'density', 'scale_0'] as const) {
@@ -638,7 +640,7 @@ export class Visor {
       if (c) columnas[k] = Float32Array.from(idx, (i) => c[i]!);
     }
     const sub: CampoPly = { n: idx.length, columnas, comentarios: {} };
-    const id = `${compuesto.id}#raices`;
+    const id = `${de}#raices`;
     const t = TEMA_3D[this.tema];
     this.splats.añade(id, 'raíces del CBCT', sub, t.tonoRaiz, {
       matriz: colocacion.matriz, medida: true, ganancia: GANANCIA_RAIZ, composicion: t.raiz,
@@ -647,8 +649,7 @@ export class Visor {
     this.splats.enciende(id, true);
     this.raicesId = id;
     const piezas = [...new Set(idx.map((i) => region[i]!))].sort((a, b) => a - b);
-    return { id: compuesto.id, de: compuesto.etiquetas.id, modelo: compuesto.etiquetas.modelo,
-      n: idx.length, piezas };
+    return { id: de, de: etiquetas.id, modelo: etiquetas.modelo, n: idx.length, piezas };
   }
 
   /**
@@ -659,7 +660,7 @@ export class Visor {
    */
   private async pintaEscaner(
     uos: UosLoader,
-    compuesto: Compuesto,
+    compuesto: CapaNumerada,
     marco: string,
     gen: number,
   ): Promise<InfoEscaner> {

@@ -49,7 +49,7 @@ const columnasDe = (nombres: readonly string[], medidas: boolean): object[] =>
 
 /** El campo de densidad del CBCT: una gaussiana por vóxel de tejido duro. */
 export function campoCbct(a: Arcada, paso: number, marco: string, perfil: string): CapaSintetica {
-  const { x, y, z, gris, fdi } = tejidoDuro(a, paso, () => true);
+  const { x, y, z, gris, fdi } = tejidoDuro(a, paso);
   const n = x.length;
   const lleno = (v: number): Float32Array => new Float32Array(n).fill(v);
   const columnas = {
@@ -66,24 +66,24 @@ export function campoCbct(a: Arcada, paso: number, marco: string, perfil: string
   };
 }
 
-/** El compuesto CBCT + escáner: sus raíces (0) y las coronas y la encía del escáner (1). */
+/** El compuesto CBCT + escáner: las mismas del campo (0) y, detrás, las coronas y la encía del escáner (1). */
 export function compuesto(
   a: Arcada, paso: number, porCorona: number, marco: string, perfil: string,
 ): CapaSintetica {
-  const raiz = tejidoDuro(a, paso, (fdi, h) => fdi > 0 && h > 6);
+  const ct = tejidoDuro(a, paso);
   const piel = superficie(a, porCorona);
-  const nCt = raiz.x.length, n = nCt + piel.length;
+  const nCt = ct.x.length, n = nCt + piel.length;
   const col = (): Float32Array => new Float32Array(n);
   const c: Record<string, Float32Array> = {};
   for (const k of ['x', 'y', 'z', 'density', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1',
     'rot_2', 'rot_3', 'source_modality']) c[k] = col();
   const etiquetas = new Int16Array(n);
   for (let i = 0; i < nCt; i++) {
-    c['x']![i] = raiz.x[i]!; c['y']![i] = raiz.y[i]!; c['z']![i] = raiz.z[i]!;
-    c['density']![i] = Math.min(1, raiz.gris[i]! / 2600);
+    c['x']![i] = ct.x[i]!; c['y']![i] = ct.y[i]!; c['z']![i] = ct.z[i]!;
+    c['density']![i] = Math.min(1, ct.gris[i]! / 2600);
     for (const k of ['scale_0', 'scale_1', 'scale_2']) c[k]![i] = paso / 2;
     c['rot_0']![i] = 1;
-    etiquetas[i] = raiz.fdi[i]!;
+    etiquetas[i] = ct.fdi[i]!;
   }
   piel.forEach((s, j) => {
     const i = nCt + j;
@@ -163,7 +163,7 @@ function giroHacia([x, y, z]: readonly [number, number, number]): Quaternion {
 }
 
 /** Los vóxeles de hueso y diente de una rejilla de `paso` mm. */
-function tejidoDuro(a: Arcada, paso: number, entra: (fdi: number, z: number) => boolean) {
+function tejidoDuro(a: Arcada, paso: number) {
   const x: number[] = [], y: number[] = [], z: number[] = [], gris: number[] = [], fdi: number[] = [];
   const alturas = Array.from({ length: Math.floor(28 / paso) }, (_, i) => i * paso);
   for (let cx = -36; cx <= 36; cx += paso) {
@@ -171,9 +171,7 @@ function tejidoDuro(a: Arcada, paso: number, entra: (fdi: number, z: number) => 
       const columna = a.grisesDeColumna(cx, cy, alturas);
       alturas.forEach((cz, k) => {
         if (columna[k]! < 450) return;
-        const pieza = a.piezaEn(cx, cy, cz);
-        if (!entra(pieza, cz)) return;
-        x.push(cx); y.push(cy); z.push(cz); gris.push(columna[k]!); fdi.push(pieza);
+        x.push(cx); y.push(cy); z.push(cz); gris.push(columna[k]!); fdi.push(a.piezaEn(cx, cy, cz));
       });
     }
   }
