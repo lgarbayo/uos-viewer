@@ -372,8 +372,10 @@ resto del caso se abre igual.
 
 **Los nombres de los campos y de los valores salen de las tablas del formato**, no están copiados a mano.
 `npm run catalogo -- /ruta/a/agentic-smart-health` las lee y escribe `src/uos/catalogo-ficha.json`, que no
-se edita. Los nombres de los grupos en español sí están en el visor, porque las tablas sólo los traen en
-inglés. Y en inglés una opción sale con su código (`implant crown`), que es lo único que hay.
+se edita. Lo que la tabla le dice a quien rellena la ficha se queda fuera. Un signo que no se explica solo,
+como el `*` de una revisión de encías, se explica al lado del valor que lo lleva. Los nombres de los grupos en
+español sí están en el visor, porque las tablas sólo los traen en inglés. Y en inglés una opción sale con su
+código (`implant crown`), que es lo único que hay.
 
 **Lo que no hace, a propósito:**
 

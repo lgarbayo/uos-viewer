@@ -17,7 +17,8 @@ describe('el catálogo sale de las tablas del formato', () => {
   tabla('campos.csv',
     'name,group,levels,type,unit,min,max,repeat,es,en,options,scales,none,identifies,source',
     'mobility,Gum and bone,tooth,grade,,,,,Movilidad,"Tooth mobility, one entry each",,Miller: 1 2 3 | *,No se mueve,,a',
-    'overjet,Bite,case,number,mm,-20,20,,"Resalte, ""overjet""",Overjet,,,,,a',
+    'overjet,Bite,case,number,mm,-20,20,,"Resalte, ""overjet""",Overjet; negative when behind,,,,,a',
+    'pus,Gum and bone,tooth,flag,,,,,"Pus, solo el número",Pus; `absent` is looked for and clear; not_asked is not examined,,,Sin pus,,a',
     'image_kind,Images,image,code,,,,1,Tipo,Kind of `image`,cbct: CBCT | other: otra,,,1,a',
     'consent_scope,The visit,case,manifest,,,,,Consentimiento,`subject.consent.scope`,,,,,a');
   tabla('reglas.csv', 'purposes,action,fields,es,en', 'treatment,warn,,Mira esto,Look at this',
@@ -29,8 +30,10 @@ describe('el catálogo sale de las tablas del formato', () => {
     expect(campos).toEqual({
       mobility: { grupo: 'Gum and bone', tipo: 'grade', niveles: ['tooth'], es: 'Movilidad', en: 'Tooth mobility',
         nada: 'No se mueve', escalas: { Miller: ['1', '2', '3'] }, otraEscala: true },
-      overjet: { grupo: 'Bite', tipo: 'number', niveles: ['case'], es: 'Resalte, "overjet"', en: 'Overjet',
-        unidad: 'mm', min: -20, max: 20 },
+      overjet: { grupo: 'Bite', tipo: 'number', niveles: ['case'], es: 'Resalte, "overjet"',
+        en: 'Overjet; negative when behind', unidad: 'mm', min: -20, max: 20 },
+      pus: { grupo: 'Gum and bone', tipo: 'flag', niveles: ['tooth'], es: 'Pus', en: 'Pus', nada: 'Sin pus',
+        nadaEn: 'Looked for and clear' },
       image_kind: { grupo: 'Images', tipo: 'code', niveles: ['image'], es: 'Tipo', en: 'Kind of image',
         repite: true, identifica: true, opciones: { cbct: 'CBCT', other: 'otra' } },
       consent_scope: { grupo: 'The visit', tipo: 'manifest', niveles: ['case'], es: 'Consentimiento', en: 'Consent scope' },

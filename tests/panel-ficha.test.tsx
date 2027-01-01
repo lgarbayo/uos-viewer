@@ -264,6 +264,31 @@ describe('cómo se dice un dato', () => {
       'Gum margin to the cement-enamel junction · positive when the gum has receded +2 mm 16 (buccal)');
   });
 
+  it('lo que la tabla le dice a quien rellena la ficha no se le dice a quien la lee', async () => {
+    const h = texto(await conDatos([dato('tooth_status', { value: 'present', target: { tooth: '16' } }), dato('inr', { value: 2.4 }),
+      dato('caries_extent', { value: 'enamel', target: { tooth: '16' } }), dato('shade', { value: 'A2', scale: 'VITA classical',
+        target: { order: 1 } })], 'en'));
+    for (const nombre of ['State of the tooth present', 'INR 2.4', 'Deepest tissue reached enamel', 'Body shade A2']) expect(h).toContain(nombre);
+    for (const [field, c] of CAMPOS) expect(c.es + c.en, field).not.toMatch(/not_asked|absent is|the last three|date of the entry|the tab is|solo el número/);
+  });
+
+  it('un signo se explica sólo si el valor lo lleva, en los dos idiomas', async () => {
+    const con = (value: string, idioma?: Idioma) => conDatos([dato('gum_screening', { value, scale: 'BPE',
+      target: { sextant: 'upper_right' } })], idioma);
+    expect(renglon(await con('3*'), 'Revisión rápida de encías')).toMatch(/^Revisión rápida de encías 3\* · BPE · \* es que hay furca arriba/);
+    expect(renglon(await con('X'), 'Revisión rápida de encías')).toMatch(/ X · BPE · X es que no se puede puntuar arriba/);
+    expect(renglon(await con('3'), 'Revisión rápida de encías')).toMatch(/ 3 · BPE arriba/);
+    expect(texto(await con('3*', 'en'))).toContain('Gum screening 3* · BPE · * means there is furcation upper');
+    expect(texto(await con('3', 'en'))).toContain('Gum screening 3 · BPE upper');
+  });
+
+  it('en inglés, no tenerlo dice lo que quiere decir en ese campo si la tabla lo trae', async () => {
+    const h = texto(await conDatos([dato('probing_depth', { status: 'absent', target: { tooth: '16', site: 'B' } }),
+      dato('caries', { status: 'absent', target: { tooth: '16' } })], 'en'));
+    expect(h).toContain('Probing depth ∅ Probed and below what the chart records');
+    expect(h).toContain('Caries ∅ no');
+  });
+
   it('cada encargo va por separado', async () => {
     const h = await conDatos([dato('work_type', { value: 'crown', target: { order: 1 } }),
       dato('work_type', { value: 'bridge', target: { order: 2 } })]);
@@ -393,7 +418,7 @@ describe('la ficha en la tarjeta de un diente', () => {
     const encargo = (order: number, type: string) => dato('work_type', { value: type, target: { order } });
     const h = tarjeta(await lee({ notices: [], entries: [encargo(1, 'crown'), encargo(2, 'bridge'),
       dato('shade', { value: 'A2', scale: 'VITA classical', target: { order: 1, tooth: '16' } })] }), 16);
-    expect(texto(h)).toContain('Color: la muestra y su guía A2 · VITA classical encargo 1');
+    expect(texto(h)).toContain('Color A2 · VITA classical encargo 1');
     expect(texto(h)).toContain('lo demás de su encargo encargo 1 Tipo de trabajo corona');
     expect(texto(h)).not.toContain('puente');
   });

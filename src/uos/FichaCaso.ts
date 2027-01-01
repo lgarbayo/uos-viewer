@@ -48,8 +48,9 @@ export interface Campo {
   readonly repite?: boolean;
   /** Si su valor lleva hasta el paciente, como el número de serie de un implante. */
   readonly identifica?: boolean;
-  /** Qué quiere decir `absent` en este campo. Sin ello, no es una respuesta. Sólo está en español. */
+  /** Qué quiere decir `absent` en este campo. Sin ello, no es una respuesta. En inglés sólo lo dicen algunos. */
   readonly nada?: string;
+  readonly nadaEn?: string;
   /** Las opciones de una lista cerrada: el código y cómo se dice en español. */
   readonly opciones?: Readonly<Record<string, string>>;
   /** Las notas de cada escala, y si se puede usar otra que no esté aquí. */

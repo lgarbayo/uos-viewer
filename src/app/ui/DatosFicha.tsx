@@ -33,6 +33,8 @@ const es = {
   si: 'sí',
   no: 'no',
   unidades: { 'units/week': 'unidades por semana', weeks: 'semanas' } as Record<string, string>,
+  conFurca: '* es que hay furca',
+  sinPuntuar: 'X es que no se puede puntuar',
   sinRevisar: 'Sin revisar: puede nombrar a alguien',
   oculto: 'no se enseña',
   autores: { dentist: 'dentista', hygienist: 'higienista', technician: 'personal técnico',
@@ -85,6 +87,8 @@ export const TEXTOS_FICHA: Record<Idioma, TextosFicha> = {
     si: 'yes',
     no: 'no',
     unidades: { 'units/week': 'units a week' },
+    conFurca: '* means there is furcation',
+    sinPuntuar: 'X means it cannot be scored',
     sinRevisar: 'Not reviewed: it may name someone',
     oculto: 'not shown',
     autores: { dentist: 'dentist', hygienist: 'hygienist', technician: 'technician',
@@ -146,7 +150,7 @@ export function opcionDe(field: string, codigo: string, idioma: Idioma): string 
   return idioma === 'es' || enEspanol.toLowerCase() === codigo ? enEspanol : codigo.replaceAll('_', ' ');
 }
 
-/** El nombre, y en inglés su aclaración aparte: la tabla la escribe detrás de un punto y coma. */
+/** El nombre, y en inglés qué quiere decir su signo, aparte: la tabla lo escribe detrás de un punto y coma. */
 export function NombreCampo({ field }: { field: string }) {
   const idioma = useIdioma();
   if (!CAMPOS.has(field)) return <code>{field}</code>;
@@ -276,8 +280,7 @@ function Respuesta({ dato: d }: { dato: Dato }) {
   const t = TEXTOS_FICHA[idioma];
   const c = campoDe(d.field);
   if (d.status === 'absent') {
-    // Lo que quiere decir en cada campo («Lo sigue tomando») sólo está en español en la tabla.
-    return <Marca estado="absent">{(idioma === 'es' && c?.nada)
+    return <Marca estado="absent">{(idioma === 'es' ? c?.nada : c?.nadaEn)
       || (c?.tipo === 'flag' ? t.no : t.estados.absent)}</Marca>;
   }
   if (d.status !== 'known') return <Marca estado={d.status} />;
@@ -285,8 +288,10 @@ function Respuesta({ dato: d }: { dato: Dato }) {
   if (d.value === undefined) return <span className="b">{t.oculto}</span>;
   // `bdi`: un texto con marcas de dirección no puede dar la vuelta a lo que tiene al lado.
   const dicho = <bdi className="valor">{enPalabras(d, idioma, t)}</bdi>;
-  return d.sinRevisar
-    ? <details className="sin-revisar"><summary>{t.sinRevisar}</summary>{dicho}</details> : dicho;
+  if (d.sinRevisar) return <details className="sin-revisar"><summary>{t.sinRevisar}</summary>{dicho}</details>;
+  // Las notas de esta revisión llevan signos que no se explican solos.
+  const signo = d.field === 'gum_screening' ? /[*X]/.exec(String(d.value))?.[0] : undefined;
+  return <>{dicho}{signo && <span className="nota"> · {signo === '*' ? t.conFurca : t.sinPuntuar}</span>}</>;
 }
 
 /** Quién lo puso, por su función, y cuándo. */
