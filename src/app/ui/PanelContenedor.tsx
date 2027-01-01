@@ -15,6 +15,7 @@ import type { Lectura } from '../../uos/Identificadores';
 import type { Caso, FidelidadAsset, Formato } from '../Caso';
 import { construye3mf, regenera, type ProgresoRegenera, type Regenerado } from '../Regenera';
 import type { Segmentacion } from '../Segmentacion';
+import { FilasDeCorreccion } from './Correcciones';
 import { baja } from './descargas';
 import { numero, useIdioma, type Idioma } from './idioma';
 import { useTemporal } from './useTemporal';
@@ -520,6 +521,7 @@ function FichaSegmentacion({ s }: { s: Segmentacion }) {
               {declinadas.length > 0 && <> · {t.sinSurco} {declinadas.join(', ')}</>}
               <div className="b">{m.method}{Object.entries(m.thresholds).map(([k, v]) => ` · ${k} ≥ ${v}`).join('')}</div></>
           : <span className="b">{t.noEjecutado}</span>}</dd>
+        <FilasDeCorreccion s={s} />
       </dl>
     </div>
   );

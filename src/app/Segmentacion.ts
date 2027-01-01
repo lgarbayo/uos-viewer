@@ -1,6 +1,6 @@
 /**
  * Lo que DECLARA cada segmentación de `derived/`: qué modelo, con qué pesos, bajo qué
- * régimen, y qué hizo el margen gingival pieza a pieza.
+ * régimen, qué hizo el margen gingival pieza a pieza y qué bordes corrigió una persona.
  *
  * ⚠️ **El visor no sabe nada de ningún modelo: lee lo que el emisor escribió.** Desde agosto
  * el segmentador FDI del escáner cambió (un modelo congelado con filtro de terceros molares,
@@ -38,6 +38,19 @@ export interface Margen {
   readonly teeth: ReadonlyMap<number, MargenPieza>;
 }
 
+/** Quién puede corregir un borde, por su papel: el formato no admite nombres. */
+const PAPELES = ['dentist', 'hygienist', 'technician'] as const;
+
+/** Una persona corrigió dónde acaba un diente. Su número sigue siendo del modelo. */
+export interface BordeCorregido {
+  /** `null`: no trae ninguno de los tres. Lo que traiga no se enseña: puede ser un nombre. */
+  readonly por: (typeof PAPELES)[number] | null;
+  readonly fecha: string | null;
+  /** De dónde sale el borde nuevo. Texto libre de quien lo corrigió. */
+  readonly origen: string | null;
+  readonly vertices: number | null;
+}
+
 export interface Segmentacion {
   readonly id: string;
   readonly uri: string;
@@ -59,6 +72,13 @@ export interface Segmentacion {
   readonly criterioFrontera: string | null;
   /** Ausente significa «no se ejecutó», no «no movió nada». */
   readonly margen: Margen | null;
+  /**
+   * Si las etiquetas son las que escribió el modelo: `unchanged`, `changed` o `unverifiable`, que es
+   * que no hay con qué comprobarlo. `null`: nadie lo ha comprobado.
+   */
+  readonly salida: string | null;
+  /** Por diente. Vacío significa «nadie lo ha declarado», no «nadie corrigió nada». */
+  readonly bordes: ReadonlyMap<number, BordeCorregido>;
 }
 
 const obj = (x: unknown): Record<string, unknown> =>
@@ -122,6 +142,14 @@ export function interpretaSegmentacion(id: string, uri: string, raw: unknown): S
       criterion: texto(g['criterion']), thresholds: umbrales, teeth };
   }
 
+  const bordes = new Map<number, BordeCorregido>();
+  for (const [k, v] of Object.entries(obj(d['corrections']))) {
+    if (!/^\d\d$/.test(k)) continue;
+    const c = obj(v);
+    bordes.set(Number(k), { por: PAPELES.find((p) => p === c['by']) ?? null, fecha: texto(c['date']),
+      origen: texto(c['source']), vertices: num(c['vertices_changed']) });
+  }
+
   return {
     id, uri,
     fuentes: Array.isArray(d['source_assets']) ? d['source_assets'].map(String) : [],
@@ -140,7 +168,30 @@ export function interpretaSegmentacion(id: string, uri: string, raw: unknown): S
     frontera,
     criterioFrontera: texto(ptb['criterion']),
     margen,
+    salida: texto(d['model_output']),
+    bordes,
   };
+}
+
+/**
+ * Qué consta de la corrección de una pieza: su borde o, si alguien cambió las etiquetas y nadie
+ * dice cuáles, `borde: null`. Devuelve `null` si no hay nada que decir.
+ *
+ * ⚠️ **Primero, la segmentación que numera lo que se ve; si ella no dice nada, cualquier otra.** La
+ * apariencia copia los códigos del escáner, y el formato declara la corrección sólo en las
+ * etiquetas en las que se hizo. Por eso va con el `id` de quien la declara.
+ */
+export function correccionDe(segmentaciones: readonly Segmentacion[], numera: string | null, fdi: number): {
+  readonly id: string; readonly borde: BordeCorregido | null;
+} | null {
+  const enOrden = [...segmentaciones].sort((a, b) => Number(b.id === numera) - Number(a.id === numera));
+  for (const { id, bordes } of enOrden) {
+    const borde = bordes.get(fdi);
+    if (borde) return { id, borde };
+  }
+  // Con correcciones declaradas, lo que no está en ellas es del modelo.
+  const sinDeclarar = enOrden.find((s) => s.salida === 'changed' && s.bordes.size === 0);
+  return sinDeclarar ? { id: sinDeclarar.id, borde: null } : null;
 }
 
 /** Todas las segmentaciones que viajan dentro, con su sidecar. Las externas no se leen. */

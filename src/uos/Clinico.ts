@@ -61,6 +61,24 @@ export interface ColorCorona {
   readonly illumination_slope?: readonly [number, number, number];
 }
 
+/**
+ * Cuánto puede fallar una medida, según quien la escribió.
+ *
+ * ⚠️ **Con `value` a `null`, se intentó calcular y no se conoce. Sin `error`, nadie lo ha declarado.** Son
+ * dos cosas distintas, y ninguna quiere decir cero.
+ */
+export interface ErrorMedida {
+  /**
+   * `precision`: lo que cambia el valor al medirlo de otra forma, que no dice si es correcto.
+   * `accuracy`: lo que se aparta de una referencia independiente.
+   */
+  readonly kind: 'precision' | 'accuracy';
+  /** En la unidad de la medida. */
+  readonly value: number | null;
+  /** Cómo se calculó o, sin valor, por qué no se conoce. Texto del emisor. */
+  readonly method: string;
+}
+
 export interface Medida {
   readonly name: string;
   readonly value: number;
@@ -70,6 +88,8 @@ export interface Medida {
   readonly normal_max: number | null;
   readonly out_of_range: boolean;
   readonly text: string;
+  /** Ausente: nadie lo ha declarado. `null`: lo declara de una forma que no se entiende. */
+  readonly error?: ErrorMedida | null;
 }
 
 export interface CapaClinica {
@@ -99,6 +119,15 @@ const numero = (x: unknown): number | undefined =>
 export const escapa = (x: unknown): string => String(x ?? '')
   .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+
+/** Lo que no se entiende da `null`, y no se calla: parecería que nadie lo ha declarado. */
+function leeError(x: unknown): ErrorMedida | null {
+  const { kind, value, method } = objeto(x);
+  if (kind !== 'precision' && kind !== 'accuracy') return null;
+  const cuanto = value === null ? null : numero(value);
+  if (cuanto === undefined || (cuanto !== null && cuanto < 0)) return null;
+  return { kind, value: cuanto, method: typeof method === 'string' ? method : '' };
+}
 
 /**
  * Adapts both generations, retaining evidence for each value and alternative.
@@ -166,7 +195,11 @@ export function leeClinico(raw: unknown, canonico: (ident: string) => string): C
   return {
     ...doc, schema: String(doc['schema']),
     vocabulary: typeof vocabulary === 'string' ? vocabulary : JSON.stringify(vocabulary ?? {}),
-    teeth: [...teeth.values()], measurements: lista(doc['measurements']),
+    teeth: [...teeth.values()],
+    measurements: lista(doc['measurements']).map((m) => {
+      const medida = objeto(m);
+      return 'error' in medida ? { ...medida, error: leeError(medida['error']) } : m;
+    }),
     regulatory: { layer: Number(objeto(doc['regulatory'])['layer'] ?? 0),
                   note: String(objeto(doc['regulatory'])['note'] ?? '') },
     review: { note: String(objeto(doc['review'])['note'] ?? ''),

@@ -241,9 +241,15 @@ function clinicos({ visita: { id: visit }, escaner, sufijo }: Toma, n: Nombres):
       tipo: 'application/json', frame: escaner, visit, prioridad: 15 },
     deModelo(0, [{ fdi: '16', n_canals: valor(4, inferido) }], [], [`asset.clinical${sufijo}`]),
     deModelo(1, [], [{ name: 'medida que propuso un modelo', value: 7, unit: 'mm', side: null,
-      normal_min: null, normal_max: null, out_of_range: false, text: '' }], []),
+      normal_min: null, normal_max: null, out_of_range: false, text: '',
+      error: { kind: 'precision', value: 0.4, method: 'dos formas de medirla, inventadas' } }], []),
   ];
 }
+
+/** Para `cambia`: añade claves al `.meta.json` de unas etiquetas, como las que dicen quién las corrigió. */
+export const enEtiquetas = (id: string, claves: object) => (d: DescripcionUos): DescripcionUos => ({ ...d,
+  assets: d.assets.map((a) => (a.id !== id ? a
+    : { ...a, sidecar: { uri: a.sidecar!.uri, json: { ...a.sidecar!.json as object, ...claves } } })) });
 
 /** Las vistas que guardaría el emisor: la arcada entera, de frente, y una por pieza. */
 export function vistasDe(a: Arcada, visit: string, aCanonico: Matrix4, sufijo = ''): object[] {

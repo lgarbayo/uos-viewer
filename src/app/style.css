@@ -615,6 +615,8 @@ dd { margin: 0; }
 
 .medidas li, .gate li { font-size: .9em; line-height: 1.55; }
 .medidas .fuera b { color: var(--grave); }
+/* Dentro de un renglon, que ya va mas pequeño: asi queda como las demas notas. */
+.medidas li p { margin: 0 0 .35rem; font-size: .97em; }
 .gate li { color: var(--tenue); }
 .reparos .grave { color: var(--grave); }
 
