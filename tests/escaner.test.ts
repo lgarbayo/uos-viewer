@@ -2,9 +2,9 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 
 import {
-  ESCALA_POR_ESPACIADO, MARFIL, OPACIDAD_ESCANER, RELIEVE, campoDelEscaner, cuentaConPieza,
+  ESCALA_POR_SEPARACION, MARFIL, OPACIDAD_ESCANER, RELIEVE, campoDelEscaner, cuentaConPieza,
   espaciadoMediano,
-  indicesDelEscaner, motivoSinCorrespondencia, motivoSinNormales, posicionesEnCanonico,
+  indicesDelEscaner, motivoSinCorrespondencia, motivoSinNormales, posicionesEnCanonico, separaciones,
 } from '../src/app/Escaner';
 import type { CampoPly } from '../src/uos/Ply';
 
@@ -51,14 +51,12 @@ describe('las gaussianas del escáner dentro del compuesto', () => {
     expect(e.columnas['region_id']).toBeUndefined();
   });
 
-  it('se dibujan al menos del espaciado MEDIDO de la nube, y lo cuentan', () => {
+  it('se dibujan, como mínimo, del tamaño que hace falta para llegar a las que las rodean, y lo cuentan', () => {
     // Las dos del escáner están a 1 mm y declaran σ = 0,066: con eso no se tocan nunca.
     const c = compuesto();
     const r = campoDelEscaner(c, indicesDelEscaner(c), new Matrix4(), null);
-    expect(r.espaciado).toBeCloseTo(1, 5);
-    expect(r.sigmaMinima).toBeCloseTo(ESCALA_POR_ESPACIADO, 5);
     expect(r.infladas).toBe(2);
-    expect(r.campo.columnas['scale_0']![0]).toBeCloseTo(Math.log(ESCALA_POR_ESPACIADO), 5);
+    expect(r.campo.columnas['scale_0']![0]).toBeCloseTo(Math.log(ESCALA_POR_SEPARACION), 5);
   });
 
   it('una nube que ya se cubre conserva su escala declarada', () => {
@@ -68,6 +66,21 @@ describe('las gaussianas del escáner dentro del compuesto', () => {
     const r = campoDelEscaner(c, indicesDelEscaner(c), new Matrix4(), null);
     expect(r.infladas).toBe(0);
     expect(r.campo.columnas['scale_0']![0]).toBeCloseTo(Math.log(2), 5);
+  });
+
+  it('en cada zona se mide lo suyo: donde los vértices están más separados, más grandes', () => {
+    /** Una cuadrícula de 12 × 12 con ese paso. En las de dentro, la sexta más cercana está en diagonal. */
+    const zona = (paso: number, x0: number): number[] => Array.from({ length: 144 }, (_, i) =>
+      [x0 + (i % 12) * paso, Math.floor(i / 12) * paso, 0]).flat();
+    const juntas = zona(0.1, 0), lejos = zona(0.3, 20), d = separaciones(Float32Array.from([...juntas, ...lejos, 90, 90, 90]));
+    const dentro = (desde: number): number[] => [...d.subarray(desde, desde + 144)].filter((_, i) =>
+      i % 12 > 0 && i % 12 < 11 && i > 11 && i < 132);
+    for (const [desde, paso] of [[0, 0.1], [144, 0.3]] as const) {
+      expect(dentro(desde)).toHaveLength(100);
+      for (const v of dentro(desde)) expect(v).toBeCloseTo(paso * Math.SQRT2, 4);
+    }
+    // Una mota suelta se queda como las demás, en vez de crecer hasta alcanzarlas.
+    expect(d[288]).toBeLessThan(0.31);
   });
 
   it('mide el espaciado como la mediana del vecino más cercano', () => {

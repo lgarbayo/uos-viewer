@@ -152,10 +152,8 @@ export interface InfoEscaner {
   readonly colocacion: Colocacion;
   /** De dónde sale el relieve, o por qué no lo hay. */
   readonly relieve: { readonly de: string } | { readonly sinRelieve: string };
-  /** Ganancia de display del tamaño: cuántas se dibujan más grandes y desde qué σ. */
-  readonly espaciado: number;
+  /** Ganancia de display del tamaño: cuántas se dibujan más grandes de lo que declaran. */
   readonly infladas: number;
-  readonly sigmaMinima: number;
   /** Lo que numera las coronas, y lo que dice de ellas el `derived_seg` del compuesto. */
   readonly numeracion: NumeracionEscaner;
 }
@@ -760,15 +758,14 @@ export class Visor {
       motivo = `la numeración de la malla no se puede unir: ${correspondencia}`;
     }
 
-    const { campo: escaner, espaciado, infladas, sigmaMinima } =
-      campoDelEscaner(campo, idx, colocacion.matriz, normales, numeracionElegida);
+    const { campo: escaner, infladas } = campoDelEscaner(campo, idx, colocacion.matriz, normales, numeracionElegida);
     const dibujada = `${id}#escaner`;
     await this.apariencia.añade(dibujada, plyDesdeCampo(escaner), UMBRAL_ALFA_255);
     this.sigueSiendo(gen);
     this.splats.añadeApariencia(dibujada, 'gaussianas del escáner', escaner, {
       medida: true, nota: 'forma medida del escáner; color de visualización', soloSeleccion: true,
     });
-    return { id, n: idx.length, colocacion, relieve, espaciado, infladas, sigmaMinima,
+    return { id, n: idx.length, colocacion, relieve, infladas,
       numeracion: { delCompuesto, usada, motivo } };
   }
 
