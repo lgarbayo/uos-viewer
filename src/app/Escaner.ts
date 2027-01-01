@@ -48,15 +48,16 @@ const C1 = 0.4886025119029199;
 export const RELIEVE = 0.35;
 
 /**
- * Cuánto del espaciado medido de la nube cubre, como mínimo, cada gaussiana AL DIBUJARSE.
+ * Cuánto de lo que la separa de las que la rodean mide, como mínimo, la σ de cada gaussiana AL DIBUJARSE.
  *
- * ⚠️ **Es ganancia de display, como la del campo de densidad, y no viaja a ningún sitio.**
- * Medido en el caso de agosto: σ declarada 0,066 mm y vecino más cercano a 0,133 mm, la
- * mitad. Con eso las caras que miran a la cámara salen moteadas —se ve el fondo entre
- * gaussianas— mientras los bordes, vistos en escorzo, se cierran. El espaciado se MIDE de
- * la propia nube, no se supone: otro escáner tendrá otra densidad de puntos.
+ * ⚠️ **Es ganancia de display, como la del campo de densidad, y no viaja a ningún sitio.** Con la σ que declara
+ * el emisor no se tocan, y se ve el fondo entre ellas. Se mide en cada zona porque una malla no tiene los
+ * vértices repartidos por igual: en el caso de ejemplo, en algunas zonas lisas están más del doble de separados
+ * que en el resto, y con un solo tamaño para todas salían moteadas.
  */
-export const ESCALA_POR_ESPACIADO = 0.9;
+export const ESCALA_POR_SEPARACION = 0.6;
+/** Las que rodean a un vértice en una malla de triángulos. */
+const VECINAS = 6;
 const MUESTRA_ESPACIADO = 2000;
 
 /**
@@ -112,6 +113,36 @@ export function campoDeMalla(posiciones: Float32Array): CampoPly {
   return { n, comentarios: {}, columnas: { x: eje(0), y: eje(1), z: eje(2), source_modality: todas(1),
     scale_0: todas(0), scale_1: todas(0), scale_2: todas(0),
     rot_0: todas(1), rot_1: todas(0), rot_2: todas(0), rot_3: todas(0) } };
+}
+
+/**
+ * A qué distancia tiene cada punto la última de las que lo rodean, en mm. Como mucho, ocho veces la mediana de la
+ * más cercana: una mota suelta no tiene que llegar a ningún sitio.
+ */
+export function separaciones(pos: Float32Array): Float32Array {
+  const mediana = espaciadoMediano(pos), celda = mediana * 4 || 1, tope = (celda * 2) ** 2;
+  const clave = (x: number, y: number, z: number): number => (x * 73856093) ^ (y * 19349663) ^ (z * 83492791);
+  const celdaDe = (i: number, e: number): number => Math.floor(pos[i * 3 + e]! / celda);
+  const rejilla = new Map<number, number[]>();
+  for (let i = 0; i < pos.length / 3; i++) {
+    const k = clave(celdaDe(i, 0), celdaDe(i, 1), celdaDe(i, 2)), c = rejilla.get(k);
+    if (c) c.push(i); else rejilla.set(k, [i]);
+  }
+  return Float32Array.from({ length: pos.length / 3 }, (_, i) => {
+    const [x, y, z] = [celdaDe(i, 0), celdaDe(i, 1), celdaDe(i, 2)];
+    /** Las distancias a las más cercanas, al cuadrado y de menor a mayor. */
+    const cerca: number[] = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      for (const j of rejilla.get(clave(x + dx, y + dy, z + dz)) ?? []) {
+        const r = (pos[j * 3]! - pos[i * 3]!) ** 2 + (pos[j * 3 + 1]! - pos[i * 3 + 1]!) ** 2 + (pos[j * 3 + 2]! - pos[i * 3 + 2]!) ** 2;
+        if (r === 0 || r > tope || (cerca.length === VECINAS && r >= cerca[VECINAS - 1]!)) continue;
+        let k = Math.min(cerca.length, VECINAS - 1);
+        for (; k > 0 && cerca[k - 1]! > r; k--) cerca[k] = cerca[k - 1]!;
+        cerca[k] = r;
+      }
+    }
+    return cerca.length ? Math.sqrt(cerca[cerca.length - 1]!) : mediana;
+  });
 }
 
 /** Índices de las gaussianas de escáner del compuesto (`source_modality = 1`). */
@@ -198,12 +229,8 @@ export function motivoSinNormales(
  */
 export interface Escaner {
   readonly campo: CampoPly;
-  /** Mediana del vecino más cercano, en mm. */
-  readonly espaciado: number;
   /** Cuántas gaussianas se dibujaron más grandes de lo declarado (ganancia de display). */
   readonly infladas: number;
-  /** Tamaño mínimo de dibujo, en mm (σ). */
-  readonly sigmaMinima: number;
 }
 
 export function campoDelEscaner(
@@ -219,8 +246,7 @@ export function campoDelEscaner(
   }
   const n = idx.length;
   const pos = posicionesEnCanonico(campo, idx, matriz);
-  const espaciado = espaciadoMediano(pos);
-  const sigmaMinima = espaciado * ESCALA_POR_ESPACIADO;
+  const separacion = separaciones(pos);
   let infladas = 0;
   // La registración es rígida; si trajera escala, se aplica también a las escalas.
   const giro = new Quaternion();
@@ -251,6 +277,7 @@ export function campoDelEscaner(
     fuera['opacity']![k] = logitOpacidad;
     // ⚠️ El compuesto declara escalas LINEALES en mm («NOT logarithms»); el rasterizador
     // las quiere en logaritmo.
+    const sigmaMinima = separacion[k]! * ESCALA_POR_SEPARACION;
     let inflada = false;
     for (let e = 0; e < 3; e++) {
       const medida = c[`scale_${e}`]![i]! * factor;
@@ -274,7 +301,7 @@ export function campoDelEscaner(
       }
     }
   }
-  return { campo: { n, columnas: fuera, comentarios: {} }, espaciado, infladas, sigmaMinima };
+  return { campo: { n, columnas: fuera, comentarios: {} }, infladas };
 }
 
 /**

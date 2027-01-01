@@ -50,9 +50,8 @@ const es = {
   unaPorVertice: (n: string) => <>{n} gaussianas, una en cada vértice de</>,
   relieveCon: (de: ReactNode) => <>relieve con las normales de {de}; la malla no se dibuja</>,
   sinRelieve: 'sin relieve:',
-  infladas: (n: string, total: string, sigma: string, espaciado: string) =>
-    <>{n} de {total} se dibujan con σ ≥ {sigma} mm (90 % del espaciado medido,{' '}
-      {espaciado} mm): tamaño de visualización, no medido</>,
+  infladas: (n: string, total: string) =>
+    <>{n} de {total} se dibujan del tamaño que hace falta para llegar a las que las rodean: es de visualización, no medido</>,
   sinNumeracion: 'sin numeración en las coronas:',
   noNumeraEscaner: (id: string) => `${id} no numera ninguna gaussiana del escáner`,
   ningunDerived: 'ningún derived_seg las numera',
@@ -132,9 +131,8 @@ const TEXTOS: Record<Idioma, typeof es> = {
     unaPorVertice: (n) => <>{n} Gaussians, one at each vertex of</>,
     relieveCon: (de) => <>relief from the normals of {de}; the mesh itself is not drawn</>,
     sinRelieve: 'no relief:',
-    infladas: (n, total, sigma, espaciado) =>
-      <>{n} of {total} are drawn with σ ≥ {sigma} mm (90 % of the measured spacing,{' '}
-        {espaciado} mm): display size, not measured</>,
+    infladas: (n, total) =>
+      <>{n} of {total} are drawn as large as it takes to reach the ones around them: a display size, not a measured one</>,
     sinNumeracion: 'no numbering on the crowns:',
     noNumeraEscaner: (id) => `${id} numbers none of the scanner Gaussians`,
     ningunDerived: 'no derived_seg numbers them',
@@ -289,8 +287,7 @@ export function Procedencia({
               </div>
               {escaner.infladas > 0 && (
                 <div className="nota">
-                  {t.infladas(n(escaner.infladas), n(escaner.n), mm(escaner.sigmaMinima, 3),
-                    mm(escaner.espaciado, 3))}
+                  {t.infladas(n(escaner.infladas), n(escaner.n))}
                 </div>
               )}
               {!escaner.numeracion.usada && (

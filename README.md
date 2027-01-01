@@ -583,9 +583,9 @@ superficie del escaneo va aparte, con su botón: ver [Con luz y brillo](#con-luz
      se lee como opacidad: en el escáner vale 0, porque el escáner no mide atenuación. Se
      dibujan con el mismo rasterizador que la apariencia, porque son elipses opacas de
      superficie. Hay dos ajustes de display, y el panel los nombra:
-     - Cada gaussiana se dibuja al menos al 90 % del espaciado **medido** de la nube. En
-       agosto, σ = 0,066 mm frente a 0,133 mm entre vecinas: sin el ajuste, las caras
-       frontales salían moteadas.
+     - Cada gaussiana se dibuja, como mínimo, del tamaño que hace falta para llegar a las que la
+       rodean, **medido** en su zona. Con el que declara el emisor no se tocan. Y con uno igual para
+       todas salían moteadas las zonas lisas, donde la malla tiene los vértices más separados.
      - El relieve sale de las normales que declara la malla de `scene.glb`, y solo si sus
        vértices caen uno a uno sobre esas gaussianas (≤ 0,001 mm). Si no se puede leer, se
        pierden el relieve y la numeración por malla, no las coronas.
