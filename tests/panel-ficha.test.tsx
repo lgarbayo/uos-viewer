@@ -91,7 +91,7 @@ describe('lo que falta', () => {
     expect(t).toContain('Sondaje : □ en blanco 17 15 14 (los seis puntos) Lo pide: NHS South West');
     expect(t).toContain('Cuándo empezó el problema o Desde cuándo le duele :');
     expect(t).toContain('Diabetes : … no se preguntó');
-    expect(t).toMatch(/Fármaco que afecta al hueso de la mandíbula : no consta, y de eso depende si hace falta: Vía del/);
+    expect(t).toMatch(/Fármaco que puede dañar el hueso de la mandíbula : no consta, y de eso depende si hace falta: Vía del/);
   });
 
   it('es una propuesta sin revisar, y encuentra huecos y no errores. También si está vacía', async () => {
