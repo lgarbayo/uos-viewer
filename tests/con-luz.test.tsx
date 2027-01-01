@@ -146,12 +146,13 @@ describe('«Qué se ve» con la luz puesta', () => {
     expect(t).not.toContain('color de la apariencia 3DGS');
   });
 
-  it('dice que al elegir una pieza se ve su raíz, y que su número lo puso un modelo', () => {
+  it('dice que al elegir un diente se ve su raíz, y que su número lo puso un modelo, que puede fallar', () => {
     const c = caso({ raices: { ...raices, modelo: 'otro-modelo' } });
-    expect(panel(null, c)).toContain('que asset.seg_field asigna a una pieza (otro-modelo');
-    expect(panel(null, c)).toContain('Al elegir una pieza se ve la suya, aunque esta casilla esté quitada');
-    expect(panel(null, c, 'en')).toContain('Picking a tooth shows its own, even with this box off');
-    expect(panel(null)).not.toContain('Al elegir una pieza');
+    expect(panel(null, c)).toMatch(/Las numera otro-modelo \( ?asset\.seg_field ·.*\), que a veces se equivoca de diente/);
+    expect(panel(null, c)).toContain('Al elegir un diente se ve su raíz, aunque esta casilla esté quitada');
+    expect(panel(null, c, 'en')).toMatch(/otro-modelo \( ?asset\.seg_field ·.*\) numbers them, and sometimes gets the tooth wrong/);
+    expect(panel(null, c, 'en')).toContain('Picking a tooth shows its root, even with this box off');
+    expect(panel(null)).not.toContain('Al elegir un diente');
   });
 
   it('dice que las raíces siguen siendo gaussianas, sólo si las hay', () => {

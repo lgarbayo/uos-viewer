@@ -132,10 +132,11 @@ aplica antes de la primera pintura.
 - **Los textos van junto a la componente que los pinta** (`src/app/ui/idioma.tsx` explica
   el patrón): cada una declara su `es` y su `en`, y el compilador obliga a que tengan las
   mismas claves.
-- **Se traduce la interfaz, no los datos.** Ids, métodos, hallazgos del informe y notas del
-  emisor salen tal como los trae el contenedor. Las vistas guardadas sí tienen nombre en los dos
-  idiomas si su id es de los que fija el formato (`view.oclusal`, `view.pieza_24`…), porque dice qué
-  enseñan. Las demás salen con su etiqueta.
+- **Se traduce la interfaz, no los datos.** Ids, métodos y notas del emisor salen tal como los trae
+  el contenedor. Los hallazgos del informe sí tienen nombre en los dos idiomas, porque son códigos de
+  una lista cerrada: el código sale al pasar por encima. Y las vistas guardadas, si su id es de los que
+  fija el formato (`view.oclusal`, `view.pieza_24`…), porque dice qué enseñan. Lo que no esté en esas
+  listas sale como viene.
 - **Los reparos y errores del lector salen en español** en los dos idiomas: los escribe
   `src/uos`, que no se toca. Van marcados con `lang="es"`.
 

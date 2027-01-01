@@ -8,10 +8,11 @@
  * por qué dice lo que dice.
  *
  * ⚠️ **Se traduce la interfaz, no los datos ni los diagnósticos.** Lo que trae el contenedor
- * —hallazgos del informe, notas del emisor, ids, métodos de registración— va tal cual: es
- * lo que el `.uos` afirma, y traducirlo sería reescribirlo. Los reparos y errores que
- * escribe el lector (`src/uos`, que no se toca) salen en español en los dos idiomas, y se
- * marcan con `lang="es"` para que un lector de pantalla los pronuncie bien.
+ * —notas del emisor, ids, métodos de registración— va tal cual: es lo que el `.uos` afirma, y
+ * traducirlo sería reescribirlo. Un código de una lista cerrada no es una frase: se lee su nombre
+ * (`hallazgos.ts`). Los reparos y errores que escribe el lector (`src/uos`, que no se toca) salen en
+ * español en los dos idiomas, y se marcan con `lang="es"` para que un lector de pantalla los
+ * pronuncie bien.
  */
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';

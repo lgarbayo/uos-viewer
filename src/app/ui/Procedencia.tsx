@@ -87,11 +87,10 @@ const es = {
   raices: 'Raíces',
   cbctPaciente: 'CBCT de este paciente',
   raicesNota: (n: string, id: ReactNode, de: ReactNode, modelo: string, capa: ReactNode) =>
-    <>{n} gaussianas del CBCT de {id} que {de} asigna a una pieza ({modelo} · {capa}). Densidad
-      medida, en marfil de visualización</>,
+    <>{n} gaussianas de {id}: densidad medida, en marfil de visualización. Las numera {modelo}{' '}
+      ({de} · {capa}), que a veces se equivoca de diente</>,
   modeloNoDeclarado: 'modelo no declarado',
-  dienteEntero: 'es el diente entero del CBCT, corona incluida: lo que asoma por encima de la encía lo tapa el escáner',
-  alElegir: 'Al elegir una pieza se ve la suya, aunque esta casilla esté quitada. Si trae un trozo de la de al lado, es que el modelo le puso su número',
+  raicesYCorona: 'Incluyen la corona, que tapa el escáner. Al elegir un diente se ve su raíz, aunque esta casilla esté quitada',
   hueso: 'Hueso y raíces',
   densidad: (medida: boolean, id: ReactNode) => <>densidad {medida ? 'medida' : 'no medida'}{' '}
     {id}, en gris de visualización: es tejido duro, no una segmentación del hueso</>,
@@ -169,11 +168,10 @@ const TEXTOS: Record<Idioma, typeof es> = {
     raices: 'Roots',
     cbctPaciente: 'this patient’s CBCT',
     raicesNota: (n, id, de, modelo, capa) =>
-      <>{n} CBCT Gaussians from {id} that {de} assigns to a tooth ({modelo} · {capa}). Measured
-        density, in display ivory</>,
+      <>{n} Gaussians from {id}: measured density, in display ivory. {modelo} ({de} · {capa})
+        numbers them, and sometimes gets the tooth wrong</>,
     modeloNoDeclarado: 'model not declared',
-    dienteEntero: 'it is the whole tooth from the CBCT, crown included: what rises above the gingiva is covered by the scan',
-    alElegir: 'Picking a tooth shows its own, even with this box off. If it carries a bit of the one next to it, the model gave that bit its number',
+    raicesYCorona: 'They include the crown, which the scan covers. Picking a tooth shows its root, even with this box off',
     hueso: 'Bone and roots',
     densidad: (medida, id) => <>{medida ? 'measured' : 'not measured'} density from {id}, in display
       gray: it is hard tissue, not a bone segmentation</>,
@@ -372,8 +370,7 @@ export function Procedencia({
                 <code>{caso.raices.de}</code>, caso.raices.modelo ?? t.modeloNoDeclarado,
                 capaDe(caso.raices.de))}
             </div>
-            <div className="nota">{t.dienteEntero}</div>
-            <div className="nota">{t.alElegir}</div>
+            <div className="nota">{t.raicesYCorona}</div>
           </li>
         )}
         {hueso && reg && (
