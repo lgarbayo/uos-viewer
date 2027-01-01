@@ -608,11 +608,12 @@ superficie del escaneo va aparte, con su botón: ver [Con luz y brillo](#con-luz
 - **Encía**: apagada por defecto, para que las coronas se lean como dientes y no como una
   arcada. La separa la numeración en uso: el código 0 es la encía **y todo lo que el modelo
   no asignó**, y el panel lo dice. Las piezas que no caben en el rasterizador van con ella.
-- **Raíces**: las gaussianas del CBCT del compuesto que su `derived_seg` asigna a una pieza
-  (`source_modality = 0` y código ≠ 0), en marfil de visualización, dentro del hueso. Solo
-  se dibujan si el contenedor las numera: en agosto son 236.261; noviembre no numera
-  ninguna y la capa no aparece. Es el diente entero del CBCT, corona incluida: por encima
-  de la encía lo tapa el escáner. En oscuro no suman luz como el hueso: cada gaussiana tapa un poco lo
+- **Raíces**: las gaussianas del campo del CBCT que su `derived_seg` asigna a una pieza
+  (código ≠ 0), en marfil de visualización, dentro del hueso. Un contenedor antiguo puede
+  numerar solo el compuesto, que lleva esas mismas gaussianas con `source_modality = 0`:
+  entonces salen de él, y se ven igual. Solo se dibujan si el contenedor las numera: en
+  agosto son 236.261; noviembre no numera ninguna y la capa no aparece. Es el diente entero
+  del CBCT, corona incluida: por encima de la encía lo tapa el escáner. En oscuro no suman luz como el hueso: cada gaussiana tapa un poco lo
   que hay detrás con su marfil (`dst · (1 − α) + marfil · α`). Sumando, donde se cruzaban varias raíces
   salía una mancha blanca. Tampoco hay que ordenarlas, porque todas llevan el mismo marfil. En claro
   absorben en gris cálido y no en ámbar: el amarillo es del conducto, y ninguna otra capa puede llevarlo.

@@ -109,7 +109,7 @@ export interface Caso extends Abierto {
   readonly escaner: InfoEscaner | null;
   /** Un compuesto con gaussianas del escáner que no se pintaron, y por qué. */
   readonly escanerFallido: { readonly id: string; readonly motivo: string } | null;
-  /** Las raíces del CBCT separadas por el `derived_seg` del compuesto, o `null`. */
+  /** Las raíces del CBCT, separadas del hueso por las etiquetas de su campo, o `null`. */
   readonly raices: InfoRaices | null;
   /** Si la encía se puede ocultar (va en escenas propias). Sale oculta. */
   readonly encia: boolean;

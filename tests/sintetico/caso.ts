@@ -178,10 +178,11 @@ function capasDeGaussianas(
     } } };
   };
   const delCbct = (marco: string): AssetSintetico[] => {
-    const ajustado = campoCbct(a, paso, marco, n.ajustado);
+    const campo = campoCbct(a, paso, marco, n.gemelo), ajustado = campoCbct(a, paso, marco, n.ajustado);
     const mezcla = compuesto(a, paso, porCorona, marco, n.gemelo);
     return [
-      capa('field', campoCbct(a, paso, marco, n.gemelo), marco, 25),
+      capa('field', campo, marco, 25),
+      etiquetas('field', campo, marco),
       capa('field_fit', { ...ajustado, descriptor: { ...ajustado.descriptor, measured: false } }, marco, 26),
       capa('composite', mezcla, marco, 27),
       etiquetas('composite', mezcla, marco),
@@ -247,6 +248,10 @@ function clinicos({ visita: { id: visit }, escaner, sufijo }: Toma, n: Nombres):
       error: { kind: 'precision', value: 0.4, method: 'dos formas de medirla, inventadas' } }], []),
   ];
 }
+
+/** Para `cambia`: el mismo contenedor sin esos assets. */
+export const sin = (...ids: readonly string[]) => (d: DescripcionUos): DescripcionUos =>
+  ({ ...d, assets: d.assets.filter((a) => !ids.includes(a.id)) });
 
 /** Para `cambia`: añade claves al `.meta.json` de unas etiquetas, como las que dicen quién las corrigió. */
 export const enEtiquetas = (id: string, claves: object) => (d: DescripcionUos): DescripcionUos => ({ ...d,
