@@ -53,6 +53,7 @@ interface ColumnaGS {
 interface DescriptorGS {
   readonly profile?: string;
   readonly columns?: readonly ColumnaGS[];
+  readonly color_gain?: unknown;
 }
 
 /**
@@ -390,6 +391,7 @@ export async function regenera(
       color_asset: color.asset.id,
       color_sha256: color.asset.sha256,
       color_origin: color.asset.regulatory.layer === 3 ? 'inferred' : 'declared',
+      ...(color.gaussianas.ganancia === 1 ? {} : { color_gain: color.gaussianas.ganancia }),
       clinical_validation: 'not_established',
       color: color.gaussianas.colorFloat32
         ? 'primitiva KHR_gaussian_splatting del asset de color declarado'
@@ -470,7 +472,8 @@ export interface FuenteDeColor {
   readonly asset: Asset;
   /** La pieza de cada una, si la lleva ella misma: un contenedor antiguo. Ahora van en su `derived_seg`. */
   readonly fdi: Float32Array | null;
-  readonly gaussianas: Pick<Peticion, 'centros' | 'fdc' | 'sigma' | 'opacidad' | 'colorFloat32' | 'ao'>;
+  readonly gaussianas: Pick<Peticion, 'centros' | 'fdc' | 'sigma' | 'opacidad' | 'colorFloat32' | 'ao'>
+    & { readonly ganancia: number };
 }
 
 /** Las gaussianas de color del contenedor, o `null` si no lleva apariencia. */
@@ -524,6 +527,11 @@ export async function gaussianasDeColor(
     );
   }
 
+  // El emisor puede escribir toda la serie más oscura, para que con el relieve puesto una cara de frente
+  // enseñe su color y no uno más claro. Entonces declara en `color_gain` cuánto hay que subirla al leerlo.
+  const { color_gain: declarada } = (await uos.sidecar<DescriptorGS>(asset)) ?? {};
+  const ganancia = typeof declarada === 'number' && declarada > 0 ? declarada : 1;
+
   const ng = col['x']!.length;
   const centros = new Float32Array(ng * 3);
   const fdc = new Float32Array(ng * 3);
@@ -543,8 +551,8 @@ export async function gaussianasDeColor(
           + splatsColor.escala[i * 3 + 2]!) / 3)
       : (s0[i]! + s1[i]! + s2[i]!) / 3;
   }
-  return { asset, fdi: col['region_id'] ?? null, gaussianas: { centros, fdc, sigma, colorFloat32: splatsColor !== null,
-    opacidad: splatsColor?.opacidad ?? col['opacity']!, ao: col['ao'] } };
+  return { asset, fdi: col['region_id'] ?? null, gaussianas: { centros, fdc, ganancia, sigma,
+    colorFloat32: splatsColor !== null, opacidad: splatsColor?.opacidad ?? col['opacity']!, ao: col['ao'] } };
 }
 
 /**

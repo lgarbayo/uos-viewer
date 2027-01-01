@@ -89,7 +89,10 @@ doce piezas con color se aparta 0,9 de mediana de lo que declara el contenedor, 
 ΔE00, la distancia de color de la norma CIE: 1 es, más o menos, lo que empieza a notarse.
 
 **Con las gaussianas, esos mismos dientes se ven más claros**: 13,5 de mediana. El relieve que escribe el
-emisor suma luz a lo que mira de frente. Por eso al pulsar el botón parecen menos blancos.
+emisor suma luz a lo que mira de frente. Eso se corrige en el fichero, no al dibujar: el emisor escribe todo
+el color más oscuro, para que de frente se vea el medido en cualquier programa, y declara en `color_gain`
+cuánto hay que subirlo para leerlo. El visor lo usa al colorear la malla y el STL. Sin esa clave, como en el
+caso de ejemplo, lee el color tal como está.
 
 **Lo que no está medido se dice igual que antes.** Una pieza sin color declarado lleva el tono general que le
 dan sus gaussianas, y su barra sigue en gris en el odontograma. Un caso sin apariencia va en el marfil neutro de

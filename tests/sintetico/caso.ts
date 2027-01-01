@@ -53,6 +53,8 @@ export interface OpcionesCaso {
   readonly conApariencia?: boolean;
   /** La apariencia en un GLB, que es como la escribe hoy el emisor, y no en un `.ply`. */
   readonly enGlb?: boolean;
+  /** Con el color entero en el grado 0 y sin `color_gain`, como se escribía antes. */
+  readonly sinGanancia?: boolean;
   /** La oclusión que lleva cada una de esas gaussianas, de 0 a 1. Sin ella no viaja. */
   readonly sombra?: number;
   /** La malla del escaneo en `scene/scene.glb`, con estas filas de caras por corona. Sin ella no viaja. */
@@ -185,7 +187,7 @@ function capasDeGaussianas(
       etiquetas('composite', mezcla, marco),
     ];
   };
-  const piel = apariencia(a, porCorona, aEscaner, escaner, n.apariencia);
+  const piel = apariencia(a, porCorona, aEscaner, escaner, n.apariencia, o.sinGanancia);
   const conPiel = (): AssetSintetico[] => {
     if (!o.enGlb) return [capa('appearance', piel, escaner, 24), etiquetas('appearance', piel, escaner)];
     const { glb, posiciones } = splatsEnGlb(piel.ply, o.sombra), id = `appearance${sufijo}`;
