@@ -472,15 +472,18 @@ dibujarse un borde: el contorno de un diente cae en el margen gingival, que es j
 interesa mirar.
 
 **Y la pieza pulsada se ve entera, con su raíz**, aunque la capa de raíces esté quitada
-(`DienteEntero.ts`). El mismo número la encuentra en las dos medidas: la corona es la del escáner,
-y debajo van las gaussianas del CBCT que llevan ese número. Van todas y ninguna más: si el modelo se
-lo puso a un trozo del diente de al lado, también se ve. Las demás raíces pasan a gris, y al soltar
-la pieza todo vuelve a como estaba.
+(`DienteEntero.ts`). El mismo número la encuentra en las dos medidas: la corona es la del escáner, que
+mide mejor, y del cuello hacia la raíz van las gaussianas del CBCT que llevan ese número. Van todas y
+ninguna más: si el modelo se lo puso a un trozo del diente de al lado, también se ve. Las demás raíces
+pasan a gris, y al soltar la pieza todo vuelve a como estaba.
+
+El cuello es, en cada dirección alrededor del diente, hasta dónde llega la corona del escáner. De ahí
+hacia el borde no se dibuja el CBCT, porque asomaría por los lados y a través de la otra. Donde el escáner
+no trae corona, se ve lo que traiga el CBCT.
 
 Lo que pone el visor es cómo se ve esa raíz: más opaca que en su capa, en marfil y con relieve, que
 sale de hacia dónde cae la densidad. Por eso sus gaussianas sí se ordenan, de la más lejana a la más
-cercana. Donde se juntan la corona del escáner y la del CBCT se ve la del escáner, que mide mejor. Y
-la encía, si está puesta, tapa la raíz.
+cercana. La encía, si está puesta, tapa la raíz.
 
 **Y la cámara va a la vista que el emisor guardó para esa pieza, sin pegarse.** El emisor la encuadra
 al ras del diente, y tan cerca las gaussianas son manchas. Si abarca menos de 40 mm de alto, el visor
