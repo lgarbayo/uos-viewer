@@ -16,6 +16,7 @@ import { useRef } from 'react';
 import { aCss } from '../../uos/Clinico';
 import { colorMedido } from '../../uos/Inferencia';
 import type { Caso } from '../Caso';
+import { nombreDeHallazgo } from './hallazgos';
 import { useIdioma, type Idioma } from './idioma';
 import { useAltoPublicado } from './useAltoPublicado';
 
@@ -35,8 +36,7 @@ const es = {
   segmentadas: (n: readonly number[]) => <><b>{n.join(' y ')}</b> pieza(s) segmentada(s) · la barra
     de cada casilla es el <b>tercio medio</b> del color medido.</>,
   mitades: 'En cada casilla, la mitad izquierda es la visita de la izquierda y la derecha, la otra.',
-  enGris: <>En gris: sin color declarado — ahí el campo pinta el degradado de
-    respaldo, que no es color del paciente.</>,
+  enGris: 'En gris: sin color medido. Se pinta con uno que no es el suyo.',
   hallazgo: '● hallazgo en el informe',
   recorteLeyenda: 'recorte fuera del rango de experto',
 };
@@ -53,8 +53,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     segmentadas: (n) => <><b>{n.join(' and ')}</b> segmented {n.join() === '1' ? 'tooth' : 'teeth'} ·
       the bar in each cell is the <b>middle third</b> of the measured color.</>,
     mitades: 'In each cell, the left half is the visit on the left and the right half, the other one.',
-    enGris: <>In gray: no declared color — there the field paints the fallback
-      gradient, which is not the patient’s color.</>,
+    enGris: 'In gray: no measured color. It is painted with one that is not its own.',
     hallazgo: '● finding in the report',
     recorteLeyenda: 'crop outside the expert range',
   },
@@ -115,7 +114,7 @@ export function Odontograma({ casos, seleccionada, alPulsar }: Props) {
 
 /** Lo que una visita dice de una pieza. */
 function Mitad({ caso, fdi }: { caso: Caso | null; fdi: number }) {
-  const t = TEXTOS[useIdioma()];
+  const idioma = useIdioma(), t = TEXTOS[idioma];
   const p = caso?.piezas.get(String(fdi)), color = caso && colorMedido(fdi, caso);
   const esta = caso?.segmentadas.includes(fdi) ?? false;
   const recorte = caso?.frontera?.piezas.get(fdi);
@@ -127,7 +126,7 @@ function Mitad({ caso, fdi }: { caso: Caso | null; fdi: number }) {
         style={color ? { background: aCss(color.middle) } : undefined} />
       <span className="marcas">
         {p?.findings.length
-          ? <span className="hall" title={p.findings.join(', ')}>●</span>
+          ? <span className="hall" title={p.findings.map((f) => nombreDeHallazgo(f, idioma)).join(', ')}>●</span>
           : p ? '·' : ''}
         {esta && recorte && !recorte.within_expert_range && <span className="recorte" title={t.recorteFuera(
           recorte.mesiodistal_mm.toFixed(1), recorte.table_mm.toFixed(1))}>!</span>}

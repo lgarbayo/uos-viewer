@@ -1,7 +1,8 @@
 /**
  * Lo que dice el informe de UNA pieza: cada valor, con de dónde sale pegado a él.
  *
- * Lo que trae el contenedor —hallazgos, agente, nota del emisor, espacio de color— va tal cual, sin traducir.
+ * Lo que trae el contenedor —agente, nota del emisor, espacio de color— va tal cual, sin traducir. De un
+ * hallazgo se lee su nombre, con el código al pasar por encima.
  */
 
 import type { ReactNode } from 'react';
@@ -9,6 +10,7 @@ import type { ReactNode } from 'react';
 import { aCss, type ColorCorona, type DetalleValor, type Pieza } from '../../uos/Clinico';
 import type { Asset } from '../../uos/Manifest';
 import { Confianza, DeDondeSale, Huella, TEXTOS_ORIGEN } from './DeDondeSale';
+import { nombreDeHallazgo } from './hallazgos';
 import { numero, useIdioma, type Idioma } from './idioma';
 
 const es = {
@@ -60,8 +62,10 @@ export function FilasClinicas({ pieza: p, assets }: { pieza: Pieza | undefined; 
   const t = TEXTOS[idioma];
   if (!p) return null;
   const details = p.details ?? [];
-  const con = (valor: unknown, detalle: DetalleValor | undefined): ReactNode => detalle
-    ? <DeDondeSale detalle={detalle} assets={assets}>{talCual(valor)}</DeDondeSale> : talCual(valor);
+  const con = (valor: unknown, detalle: DetalleValor | undefined, dicho: ReactNode = talCual(valor)): ReactNode =>
+    detalle ? <DeDondeSale detalle={detalle} assets={assets}>{dicho}</DeDondeSale> : dicho;
+  const hallazgo = (f: unknown, detalle: DetalleValor | undefined): ReactNode =>
+    con(f, detalle, <span title={talCual(f)}>{nombreDeHallazgo(talCual(f), idioma)}</span>);
 
   const filas: [clave: string, nombre: string, dicho: ReactNode][] = [];
   for (const [field, nombre] of [['ph', 'pH'], ['n_roots', t.raices], ['n_canals', t.conductos]] as const) {
@@ -80,7 +84,7 @@ export function FilasClinicas({ pieza: p, assets }: { pieza: Pieza | undefined; 
   });
   if (hallazgos.length + sueltos.length) {
     filas.push(['findings', t.hallazgos, <ul>{[...hallazgos, ...sueltos.map((d) => [d.value, d] as const)]
-      .map(([f, d], i) => <li key={i}>{con(f, d)}</li>)}</ul>]);
+      .map(([f, d], i) => <li key={i}>{hallazgo(f, d)}</li>)}</ul>]);
   }
   const delColor = details.filter((d) => d.field === 'color').at(-1);
   if (delColor && !p.color) filas.push(['color', 'color', con(delColor.value, delColor)]);

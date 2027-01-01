@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Caso } from '../src/app/Caso';
 import { Ficha } from '../src/app/ui/Ficha';
+import { Odontograma } from '../src/app/ui/Odontograma';
 import { ProveedorIdioma, type Idioma } from '../src/app/ui/idioma';
 import { leeClinico, type Pieza } from '../src/uos/Clinico';
 import type { InferenciaClinica } from '../src/uos/Inferencia';
@@ -98,10 +99,25 @@ describe('de dónde sale cada valor', () => {
   it('cada hallazgo lleva lo suyo, y los de antes, que no lo traen, salen igual', () => {
     const html = ficha({ findings: { value: [{ display: 'caries', provenance: DEL_INFORME },
       { display: 'restauracion', provenance: { ...DEL_INFORME, agent: 'otro@2' } }] } });
-    expect(texto(html)).toMatch(/hallazgos caries de dónde sale .* restauracion de dónde sale /);
+    expect(texto(html)).toMatch(/hallazgos caries de dónde sale .* restauración de dónde sale /);
     expect([lineas(html)[1], lineas(html, 1)[1]]).toEqual(['Lo leyó o calculó: report-agent · versión 0.3.1 · con una regla fija',
       'Lo leyó o calculó: otro · versión 2 · con una regla fija']);
     expect(texto(ficha({ findings: ['caries', 'fractura'], n_roots: 1 }))).toBe('Pieza 23 raíces 1 hallazgos caries fractura');
+  });
+
+  it('cada hallazgo se lee con su nombre, con el código al pasar por encima; el que no se conoce, tal cual', () => {
+    const findings = ['ausente', 'caries', 'restauracion', 'calculo_pulpar', 'perdida_osea_periodontal', 'aparato_ortodoncico',
+      'fractura_vertical', 'constructor'];
+    const nombres = (idioma: Idioma): string[] => [...ficha({ findings }, idioma).matchAll(/<li><span title="(.*?)">(.*?)<\/span><\/li>/g)]
+      .map(([, codigo, nombre], i) => { expect(codigo).toBe(findings[i]); return nombre!; });
+    expect(nombres('es')).toEqual(['ausente', 'caries', 'restauración', 'cálculo pulpar', 'pérdida ósea periodontal',
+      'aparato de ortodoncia', 'fractura_vertical', 'constructor']);
+    expect(nombres('en')).toEqual(['missing', 'caries', 'restoration', 'pulp stone', 'periodontal bone loss',
+      'orthodontic appliance', 'fractura_vertical', 'constructor']);
+    const punto = (idioma: Idioma): string => /class="hall" title="(.*?)"/.exec(renderToStaticMarkup(createElement(ProveedorIdioma,
+      { value: idioma }, createElement(Odontograma, { seleccionada: null, alPulsar() {}, casos: [
+        { piezas: new Map([['26', pieza({ findings: ['caries', 'perdida_osea_periodontal'] })]]), segmentadas: [26], inferencias: [] } as never] }))))![1]!;
+    expect([punto('es'), punto('en')]).toEqual(['caries, pérdida ósea periodontal', 'caries, periodontal bone loss']);
   });
 
   it('el del color va debajo de sus tonos, con la luz que se le ha quitado y sin repetirlos', () => {
