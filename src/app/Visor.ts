@@ -27,7 +27,7 @@ import { Apariencia, UMBRAL_ALFA_255 } from './Apariencia';
 import { clasificaCapa, type ColumnaGS, type DescriptorGS } from './Capas';
 import { Escena } from './Escena';
 import {
-  campoDelEscaner, cuentaConPieza, indicesDelEscaner, leeNormalesGlb, motivoSinCorrespondencia,
+  campoDelEscaner, campoDeMalla, cuentaConPieza, indicesDelEscaner, leeNormalesGlb, motivoSinCorrespondencia,
   motivoSinNormales, posicionesEnCanonico,
 } from './Escaner';
 import { mideCortes, type Cortes } from './Espaciado';
@@ -141,11 +141,11 @@ export interface InfoApariencia {
 }
 
 /**
- * Las coronas pintadas desde las gaussianas de ESCÁNER del compuesto, cuando el contenedor
- * no trae apariencia. Ver `Escaner.ts`.
+ * Las coronas pintadas desde las gaussianas del ESCÁNER, cuando el contenedor no trae apariencia. Ver
+ * `Escaner.ts`.
  */
 export interface InfoEscaner {
-  /** El compuesto de donde salen. */
+  /** De dónde salen: el compuesto o, si no viaja, la malla del escaneo. */
   readonly id: string;
   readonly n: number;
   readonly colocacion: Colocacion;
@@ -209,7 +209,7 @@ export interface ResultadoCapas {
   readonly apariencia: InfoApariencia | null;
   readonly hueso: InfoHueso | null;
   readonly escaner: InfoEscaner | null;
-  /** Un compuesto con gaussianas del escáner que no se pintaron, y por qué. */
+  /** El compuesto o la malla cuyas gaussianas del escáner no se pudieron pintar, y por qué. */
   readonly escanerFallido: { readonly id: string; readonly motivo: string } | null;
   /** Las raíces del CBCT separadas por su `derived_seg`, o `null`. */
   readonly raices: InfoRaices | null;
@@ -385,6 +385,7 @@ export class Visor {
     let compuestoDescartado: { id: string; motivo: string } | null = null;
     /** El primer GLB con triángulos en el marco de la escena: la superficie que midió el escáner. */
     let malla: Asset | null = null;
+    let vertices: Float32Array = new Float32Array(0);
     // ⚠️ **Las raíces: la densidad MEDIDA del CBCT, separada del hueso por un modelo.** No se inventa
     // nada: la densidad y la posición son las medidas; lo que es Capa 3 es el corte, y la interfaz lo dice.
     let raices: InfoRaices | null = null;
@@ -405,7 +406,8 @@ export class Visor {
         this.sigueSiendo(gen);
         if (!malla && glb.primitivas.length && escena.frame === marco) {
           malla = escena;
-          this.cajaMalla = new Box3().setFromArray(glb.posiciones);
+          vertices = glb.posiciones;
+          this.cajaMalla = new Box3().setFromArray(vertices);
         }
         if (glb.splats) {
           enSuMarco(escena);
@@ -567,11 +569,14 @@ export class Visor {
 
     // ⚠️ **Las coronas, por orden de preferencia.** Con apariencia, ya se pintaron con su
     // color real. Sin apariencia pero con compuesto, se pintan sus gaussianas de ESCÁNER:
-    // forma medida, color de visualización. Sin ninguna de las dos, sólo queda el CBCT, y
-    // la interfaz lo dice.
-    if (apariencia === null && compuesto !== null) {
+    // forma medida, color de visualización. Si el contenedor no trae compuesto, las mismas
+    // sacadas de la malla. Sin nada de eso, sólo queda el CBCT, y la interfaz lo dice.
+    const coronas: CapaNumerada | null = apariencia ? null : compuesto
+      ?? (!malla || compuestoDescartado ? null : { id: malla.id, campo: campoDeMalla(vertices),
+        colocacion: coloca(uos.manifiesto, marco, marco)!, etiquetas: null });
+    if (coronas) {
       try {
-        escaner = await this.pintaEscaner(uos, compuesto, marco, gen);
+        escaner = await this.pintaEscaner(uos, coronas, malla, marco, gen);
         const { usada, delCompuesto, motivo } = escaner.numeracion;
         if (usada) {
           etiquetas = usada.id;
@@ -586,8 +591,8 @@ export class Visor {
       } catch (e) {
         if (e instanceof VisorLiberado) throw e;
         const motivo = e instanceof Error ? e.message : String(e);
-        escanerFallido = { id: compuesto.id, motivo };
-        avisos.push(`${compuesto.id}: las gaussianas del escáner no se pudieron pintar: ${motivo}`);
+        escanerFallido = { id: coronas.id, motivo };
+        avisos.push(`${coronas.id}: las gaussianas del escáner no se pudieron pintar: ${motivo}`);
       }
     } else if (apariencia === null && compuestoDescartado) {
       escanerFallido = compuestoDescartado;
@@ -653,18 +658,19 @@ export class Visor {
   }
 
   /**
-   * Pinta las gaussianas de escáner del compuesto con el MISMO rasterizador que la
-   * apariencia: son splats elípticos con escala y rotación, y el escáner es superficie
-   * opaca, que es lo que ese rasterizador compone bien. La geometría para la selección va
-   * a `Splats`, invisible, igual que con la apariencia.
+   * Pinta las gaussianas de escáner de `capa`, que es el compuesto o sale de la malla, con el MISMO
+   * rasterizador que la apariencia: son splats elípticos con escala y rotación, y el escáner es
+   * superficie opaca, que es lo que ese rasterizador compone bien. La geometría para la selección va
+   * a `Splats`, invisible, igual que con la apariencia. `leida` es la malla que `carga` pudo leer.
    */
   private async pintaEscaner(
     uos: UosLoader,
-    compuesto: CapaNumerada,
+    capa: CapaNumerada,
+    leida: Asset | null,
     marco: string,
     gen: number,
   ): Promise<InfoEscaner> {
-    const { id, campo, colocacion } = compuesto;
+    const { id, campo, colocacion } = capa;
     const idx = indicesDelEscaner(campo);
     if (idx.length === 0) throw new Error('el compuesto no trae gaussianas con `source_modality = 1`');
 
@@ -675,7 +681,7 @@ export class Visor {
     let relieve: InfoEscaner['relieve'] = { sinRelieve: 'el contenedor no trae la malla del escáner' };
     let posMalla: Float32Array | null = null;
     let correspondencia: string | null = 'el contenedor no trae la malla del escáner';
-    const malla = uos.de('mesh_gs_scene').find((a) => !a.external
+    const malla = leida ?? uos.de('mesh_gs_scene').find((a) => !a.external
       && a.media_type === 'model/gltf-binary' && a.frame === marco);
     if (malla) {
       // ⚠️ La malla es OPCIONAL para las coronas: si no se puede leer, se pierden el relieve
@@ -703,9 +709,9 @@ export class Visor {
     // escáner, la de la malla, sólo con la correspondencia medida.
     const region = campo.columnas['region_id'];
     let delCompuesto: NumeracionEscaner['delCompuesto'] = null;
-    if (compuesto.etiquetas && region) {
+    if (capa.etiquetas && region) {
       const deEscaner = cuentaConPieza(region, idx);
-      delCompuesto = { id: compuesto.etiquetas.id, escaner: deEscaner,
+      delCompuesto = { id: capa.etiquetas.id, escaner: deEscaner,
         resto: cuentaConPieza(region) - deEscaner };
     }
     let usada: NumeracionEscaner['usada'] = null;
@@ -714,10 +720,10 @@ export class Visor {
     // `region_id` que el compuesto trajera por su cuenta, sin sidecar que diga qué modelo la
     // produjo, no se usa: haría seleccionables unas coronas cuya numeración nadie declara.
     let numeracionElegida: ArrayLike<number> | null = null;
-    if (compuesto.etiquetas && region && delCompuesto && delCompuesto.escaner > 0) {
+    if (capa.etiquetas && region && delCompuesto && delCompuesto.escaner > 0) {
       numeracionElegida = Array.from(idx, (i) => region[i]!);
-      usada = { id: compuesto.etiquetas.id, modelo: compuesto.etiquetas.modelo,
-        vocabulario: compuesto.etiquetas.vocabulario, via: 'compuesto', malla: null,
+      usada = { id: capa.etiquetas.id, modelo: capa.etiquetas.modelo,
+        vocabulario: capa.etiquetas.vocabulario, via: 'compuesto', malla: null,
         conPieza: delCompuesto.escaner };
     } else if (malla && posMalla && correspondencia === null) {
       try {
@@ -747,10 +753,10 @@ export class Visor {
 
     const { campo: escaner, espaciado, infladas, sigmaMinima } =
       campoDelEscaner(campo, idx, colocacion.matriz, normales, numeracionElegida);
-    const capa = `${id}#escaner`;
-    await this.apariencia.añade(capa, plyDesdeCampo(escaner), UMBRAL_ALFA_255);
+    const dibujada = `${id}#escaner`;
+    await this.apariencia.añade(dibujada, plyDesdeCampo(escaner), UMBRAL_ALFA_255);
     this.sigueSiendo(gen);
-    this.splats.añadeApariencia(capa, 'escáner del compuesto', escaner, {
+    this.splats.añadeApariencia(dibujada, 'gaussianas del escáner', escaner, {
       medida: true, nota: 'forma medida del escáner; color de visualización', soloSeleccion: true,
     });
     return { id, n: idx.length, colocacion, relieve, espaciado, infladas, sigmaMinima,

@@ -105,9 +105,9 @@ export interface Caso extends Abierto {
   readonly apariencia: InfoApariencia | null;
   /** El campo del CBCT que se dibuja como hueso, y con qué registraciones se colocó. */
   readonly hueso: InfoHueso | null;
-  /** Las coronas desde el escáner del compuesto, cuando no hay apariencia. */
+  /** Las coronas desde el escáner, sea del compuesto o de su malla, cuando no hay apariencia. */
   readonly escaner: InfoEscaner | null;
-  /** Un compuesto con gaussianas del escáner que no se pintaron, y por qué. */
+  /** El compuesto o la malla cuyas gaussianas del escáner no se pudieron pintar, y por qué. */
   readonly escanerFallido: { readonly id: string; readonly motivo: string } | null;
   /** Las raíces del CBCT, separadas del hueso por las etiquetas de su campo, o `null`. */
   readonly raices: InfoRaices | null;

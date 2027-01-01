@@ -8,7 +8,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
 import { plyDesdeCampo } from '../../src/uos/SplatsKhr';
-import { Arcada, superficieCoronas, superficieEncia, type PuntoSuperficie } from './arcada';
+import { Arcada, mallaEscaner, superficieCoronas, superficieEncia, type PuntoSuperficie } from './arcada';
 
 const C0 = 0.28209479177387814;
 const C1 = 0.4886025119029199;
@@ -66,12 +66,17 @@ export function campoCbct(a: Arcada, paso: number, marco: string, perfil: string
   };
 }
 
-/** El compuesto CBCT + escáner: las mismas del campo (0) y, detrás, las coronas y la encía del escáner (1). */
+/**
+ * El compuesto CBCT + escáner: las mismas del campo (0) y, detrás, las coronas y la encía del escáner (1).
+ *
+ * `malla`: las del escáner como las escribe el emisor de verdad, una en cada vértice de esa malla, en su
+ * orden, redondas y sin numerar. Sin ella son las de una superficie cualquiera, ya numeradas.
+ */
 export function compuesto(
-  a: Arcada, paso: number, porCorona: number, marco: string, perfil: string,
+  a: Arcada, paso: number, porCorona: number, marco: string, perfil: string, malla?: number,
 ): CapaSintetica {
   const ct = tejidoDuro(a, paso);
-  const piel = superficie(a, porCorona);
+  const piel = malla ? mallaEscaner(a, malla).puntos : superficie(a, porCorona);
   const nCt = ct.x.length, n = nCt + piel.length;
   const col = (): Float32Array => new Float32Array(n);
   const c: Record<string, Float32Array> = {};
@@ -88,11 +93,11 @@ export function compuesto(
   piel.forEach((s, j) => {
     const i = nCt + j;
     [c['x']![i], c['y']![i], c['z']![i]] = s.p;
-    c['scale_0']![i] = c['scale_1']![i] = 0.3; c['scale_2']![i] = 0.08;
-    const q = giroHacia(s.n);
+    c['scale_0']![i] = c['scale_1']![i] = malla ? 0.08 : 0.3; c['scale_2']![i] = 0.08;
+    const q = malla ? new Quaternion() : giroHacia(s.n);
     c['rot_0']![i] = q.w; c['rot_1']![i] = q.x; c['rot_2']![i] = q.y; c['rot_3']![i] = q.z;
     c['source_modality']![i] = 1;
-    etiquetas[i] = s.fdi;
+    etiquetas[i] = malla ? 0 : s.fdi;
   });
   return {
     ply: escribePly(c, ['caso sintetico: no es de ningun paciente']),

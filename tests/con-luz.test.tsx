@@ -127,6 +127,19 @@ describe('«Qué se ve» con la luz puesta', () => {
     expect(panel(null, { ...c, hueso: null, malla: null })).toBe('');
   });
 
+  it('sin apariencia ni compuesto, dice que las coronas salen de los vértices de la malla', () => {
+    const escaner = { id: 'asset.scene', n: 900, infladas: 0, relieve: { de: 'asset.scene' }, numeracion: {
+      delCompuesto: null, motivo: null, usada: { via: 'malla', malla: 'asset.scene' } } } as unknown as Caso['escaner'];
+    const c = caso({ apariencia: null, escaner });
+    expect(panel(null, c)).toContain('900 gaussianas, una en cada vértice de asset.scene');
+    expect(panel(null, c, 'en')).toContain('900 Gaussians, one at each vertex of asset.scene');
+    expect(panel(null, c)).not.toContain('unida por los vértices');
+    // Las del compuesto las numera otra cosa, y hay que decir cómo se unen.
+    const compuesto = panel(null, { ...c, escaner: { ...escaner!, id: 'asset.composite' } });
+    expect(compuesto).toContain('900 gaussianas de asset.composite');
+    expect(compuesto).toContain('unida por los vértices de asset.scene');
+  });
+
   it('si la apariencia no le da color a la superficie, no dice que salga de ella', () => {
     const t = panel(info({ color: null }));
     expect(t).toContain('color de visualización, marfil neutro');

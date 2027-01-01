@@ -565,7 +565,10 @@ superficie del escaneo va aparte, con su botón: ver [Con luz y brillo](#con-luz
      - El relieve sale de las normales que declara la malla de `scene.glb`, y solo si sus
        vértices caen uno a uno sobre esas gaussianas (≤ 0,001 mm). Si no se puede leer, se
        pierden el relieve y la numeración por malla, no las coronas.
-  3. **Sin ninguna de las dos**: solo se ve el CBCT.
+  3. **Sin apariencia ni compuesto**: esas mismas gaussianas, sacadas de la malla del escaneo
+     (`scene/scene.glb`), una en cada vértice. Es de donde las saca el emisor para escribir el
+     compuesto, así que se ven igual y llevan los mismos números. Su tamaño lo pone siempre el visor.
+  4. **Sin nada de eso**: solo se ve el CBCT.
 
   En cada caso «Qué se ve» dice qué falta. La numeración FDI **no se puede apagar**: es el
   índice con el que se lee un caso dental, y apagarla sólo quitaba la selección y el
@@ -577,7 +580,7 @@ superficie del escaneo va aparte, con su botón: ver [Con luz y brillo](#con-luz
   2. Si no, del `derived_seg` de la **malla del escáner**. Se une a las gaussianas solo con
      la correspondencia uno a uno medida (≤ 0,001 mm en el canónico). `leeEtiquetas`
      comprueba además el marco y los hashes, y el orden contra el `source_positions_sha256`
-     cuando el sidecar lo declara.
+     cuando el sidecar lo declara. Es la única que hay si salen de esa malla.
 
   Una columna `region_id` que el compuesto traiga por su cuenta, sin un `derived_seg` que la
   declare, no se usa. La frontera por pieza y el margen gingival salen de la segmentación
