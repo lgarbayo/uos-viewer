@@ -301,9 +301,9 @@ code { color: var(--acento); }
 /* De dónde sale un valor: pegado a él, y al abrirlo, una línea por cada cosa. */
 .origen summary { cursor: pointer; list-style: none; }
 .origen summary::-webkit-details-marker { display: none; }
-.origen summary span { color: var(--tenue); font-size: .87em; white-space: nowrap; }
-.origen summary span::before { content: '▸ '; }
-.origen[open] summary span::before { content: '▾ '; }
+.origen summary > span:last-child { color: var(--tenue); font-size: .87em; white-space: nowrap; }
+.origen summary > span:last-child::before { content: '▸ '; }
+.origen[open] summary > span:last-child::before { content: '▾ '; }
 .origen dl { display: block; margin: .2rem 0 .5rem; padding-left: .55rem; border-left: 1px solid var(--linea-viva);
   font-size: .87em; line-height: 1.45; }
 .origen dl div { margin: .3rem 0; }
