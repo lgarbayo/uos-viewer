@@ -172,7 +172,7 @@ describe('si dos visitas están alineadas lo dice el contenedor, no el visor', (
 });
 
 describe('qué vistas se pueden poner en los dos lados', () => {
-  const nombres = (v: ReturnType<typeof vistasDobles>) => v.map((x) => [x.label, !!x.a, !!x.b]);
+  const nombres = (v: ReturnType<typeof vistasDobles>) => v.map((x) => [(x.a ?? x.b)!.label, !!x.a, !!x.b]);
 
   it('sin unir, las que guardan las dos: por id o por nombre', async () => {
     const [a, b] = await losDos(await conDos(false));

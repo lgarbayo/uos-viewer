@@ -40,6 +40,7 @@ import { Relacion } from './Relacion';
 import { useAltoPublicado } from './useAltoPublicado';
 import { useAviso } from './useAviso';
 import { useTema } from './useTema';
+import { nombreDeVista } from './vistas';
 
 /** Un lado de la pantalla. La clave no cambia mientras dure: con ella dura su visor. */
 interface Puesto {
@@ -141,7 +142,7 @@ export function App() {
 
   const unidos = useMemo(() => (a && b ? union(a.caso, b.caso) : null), [a, b]);
   const vistas = useMemo((): VistaDoble[] => (a && b ? vistasDobles(a.caso, b.caso, unidos !== null)
-    : (a ?? b)?.caso.generales.map((v) => ({ label: v.label, a: v, b: null })) ?? []), [a, b, unidos]);
+    : (a ?? b)?.caso.generales.map((v) => ({ a: v, b: null })) ?? []), [a, b, unidos]);
   const pareja = usePareja(a, b, unidos?.matriz ?? null, vistas[0]);
 
   function ponVista(v: VistaDoble): void {
@@ -243,7 +244,7 @@ export function App() {
     // acercarse deja el diente encendido a tres centímetros, que no es verla.
     const suya = a && b ? null : listos[0]?.caso.vistaDePieza.get(fdi);
     const v = a && b ? vistaDoblePieza(a.caso, b.caso, unidos !== null, fdi)
-      : suya && { label: '', a: suya, b: null };
+      : suya && { a: suya, b: null };
     if (v) ponVista(v);
   }
 
@@ -290,9 +291,10 @@ export function App() {
         {(dos || listos.length > 0 || unica) && (
           <Comun>
             <div id="vistas-barra">
-              {vistas.map((v) => (
-                <button key={(v.a ?? v.b)!.id} onClick={() => ponVista(v)}>{v.label}</button>
-              ))}
+              {vistas.map((v) => {
+                const una = (v.a ?? v.b)!;
+                return <button key={una.id} onClick={() => ponVista(v)}>{nombreDeVista(una, idioma)}</button>;
+              })}
             </div>
             <ConLuz casos={casos} estado={estadoLuz} alPulsar={pulsaLuz} />
             {a && b && <Relacion a={a.caso} b={b.caso} union={unidos} conVista={vistas.length > 0} />}
