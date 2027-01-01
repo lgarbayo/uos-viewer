@@ -26,7 +26,9 @@ import { describe, expect, it } from 'vitest';
 
 import { calculaAqui, construye3mf, regenera } from '../src/app/Regenera';
 import { NodeFileReader } from '../src/uos/NodeReader';
+import { BlobReader } from '../src/uos/Reader';
 import { UosLoader } from '../src/uos/UosLoader';
+import { casoSintetico } from './sintetico/caso';
 
 const CORE = process.env['UOS_CORE'] ?? '';
 const REF = process.env['UOS_PLY_REF'] ?? '';
@@ -166,4 +168,22 @@ describe.runIf(hay(CORE) && hay(REF3MF))('el 3MF regenerado por el visor', () =>
     // `toFixed`) y `np.unique` devuelve la paleta ORDENADA, no en orden de aparición.
     expect(a.slice(a.indexOf('<resources>'))).toBe(b.slice(b.indexOf('<resources>')));
   }, 300_000);
+});
+
+describe('con dos visitas en un contenedor', () => {
+  it('cada una exporta su malla con su color', async () => {
+    // ⚠️ La apariencia también es un GLB, y en la segunda visita va delante de la malla.
+    const entero = await UosLoader.abrir(new BlobReader(new Blob([await casoSintetico(
+      { malla: 6, porCorona: 60, paso: 4, enGlb: true, segunda: { arcada: { sin: [26] }, unida: true } }) as BlobPart])));
+    const vertices = [];
+    for (const [visita, sufijo] of [['v1', ''], ['v2', '_v2']] as const) {
+      const r = await regenera(entero.deVisita(visita), () => {}, calculaAqui);
+      expect(JSON.parse(r.meta).desde).toMatchObject({ asset: `asset.scene${sufijo}`,
+        etiquetas_asset: `asset.seg_scene${sufijo}`, color_asset: `asset.appearance${sufijo}` });
+      expect(new DataView(r.stl.buffer).getUint32(80, true)).toBe(r.triangulos);
+      vertices.push(r.vertices);
+    }
+    // A la segunda le falta una muela.
+    expect(vertices[1]).toBeLessThan(vertices[0]!);
+  });
 });

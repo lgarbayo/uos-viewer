@@ -19,7 +19,7 @@
  */
 
 import type { Asset } from '../uos/Manifest';
-import { leeGlb } from '../uos/Glb';
+import { leeGlb, type MallaGlb } from '../uos/Glb';
 import { PERFIL_APARIENCIA } from '../uos/Identificadores';
 import { leeEtiquetas } from '../uos/Etiquetas';
 import { leePly } from '../uos/Ply';
@@ -342,17 +342,8 @@ export async function regenera(
   señal?: AbortSignal,
 ): Promise<Regenerado> {
   calcula ??= (p, progreso) => enWorker(p, progreso, señal);
-  const escena = uos.porPrioridad.find((a) => a.id === 'asset.scene')
-    ?? uos.porPrioridad.find((a) => a.uri.endsWith('.glb') && !a.external);
-  if (!escena) {
-    throw new Error(
-      'este contenedor no lleva `asset.scene`: sin geometría dentro no hay malla que ' +
-        'regenerar. El manifiesto sólo declara `uos_reversible` cuando la lleva.',
-    );
-  }
-
   avisa({ fase: 'leyendo' });
-  const malla = leeGlb(await uos.bytes(escena));
+  const { escena, malla } = await buscaEscaneo(uos);
   // Los índices de todas las primitivas, seguidos, y el FDI llevado a cada vértice.
   const total = malla.primitivas.reduce((n, p) => n + p.indices.length, 0);
   const indices = new Uint32Array(total);
@@ -518,6 +509,21 @@ export async function regenera(
     stl: escribeStl(malla.posiciones, indices, res.rgb),
     meta,
   };
+}
+
+/** La malla del escaneo: el primer GLB del contenedor que traiga triángulos. */
+async function buscaEscaneo(uos: UosLoader): Promise<{ escena: Asset; malla: MallaGlb }> {
+  // ⚠️ **No basta con el primer `.glb`.** La apariencia también lo es, y en la segunda visita de un
+  // contenedor va delante: la malla se llama allí `asset.scene_v2`.
+  const glb = uos.porPrioridad.filter((a) => a.uri.endsWith('.glb') && !a.external);
+  for (const escena of glb.sort((a, b) => Number(b.id === 'asset.scene') - Number(a.id === 'asset.scene'))) {
+    const malla = leeGlb(await uos.bytes(escena), true);
+    if (malla.primitivas.length) return { escena, malla };
+  }
+  throw new Error(
+    'este contenedor no lleva `asset.scene`: sin geometría dentro no hay malla que ' +
+      'regenerar. El manifiesto sólo declara `uos_reversible` cuando la lleva.',
+  );
 }
 
 /**
