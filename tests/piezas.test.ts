@@ -91,6 +91,18 @@ describe('el FDI por gaussiana', () => {
     expect(c.conPieza).toBe(80);
   });
 
+  it('la corona de una pieza son sus gaussianas que se ven', () => {
+    const s = new Splats(new Scene()), c = campo(100);
+    expect(s.coronaDe(12)).toHaveLength(0);
+    // Las pares, casi transparentes: numeradas, pero en pantalla no están.
+    const opacity = Float32Array.from({ length: 100 }, (_, i) => (i % 2 ? 4 : -6));
+    s.añadeApariencia('ap', 'apariencia', { ...c, columnas: { ...c.columnas, opacity } });
+    const suyas = (fdi: number): number[] => Array.from({ length: 50 }, (_, i) => i * 2 + 1).filter((i) => esperado(i) === fdi);
+    expect([...s.coronaDe(12)]).toEqual(suyas(12).flatMap((i) => [i, 0, 0]));
+    expect(s.coronaDe(12)).not.toHaveLength(0);
+    expect(s.coronaDe(21)).toHaveLength(0);
+  });
+
   it('resaltar una pieza es un uniform, no reconstruir el buffer', () => {
     const s = new Splats(new Scene());
     s.añadeApariencia('ap', 'apariencia', campo(100));

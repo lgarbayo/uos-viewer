@@ -763,6 +763,19 @@ export class Splats {
     };
   }
 
+  /**
+   * Dónde están, en el marco de la escena, las gaussianas que se ven de la corona de una pieza. Ninguna, si el
+   * escáner no la trae.
+   */
+  coronaDe(fdi: number): Float32Array {
+    const id = this.capas.find((c) => c.conFdi && c.piezas.includes(fdi))?.id ?? '', p = this.nubes.get(id);
+    if (!p) return new Float32Array();
+    const { position, opacity } = p.geometry.attributes, v = new Vector3();
+    return Float32Array.from(this.indicesDe(id, fdi)
+      .filter((i) => 1 / (1 + Math.exp(-opacity!.getX(i))) >= this.umbral)
+      .flatMap((i) => v.fromBufferAttribute(position!, i).applyMatrix4(p.matrix).toArray()));
+  }
+
   /** La primera capa que sea APARIENCIA, que es la que se enseña por defecto. */
   get apariencia(): Capa | undefined {
     return this.capas.find((c) => c.apariencia);

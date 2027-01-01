@@ -1,8 +1,8 @@
-import { type BufferGeometry, type Material, type Points, type ShaderMaterial, Vector3 } from 'three';
+import { type BufferGeometry, Euler, type Material, Matrix4, type Points, type ShaderMaterial, Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { abreCaso } from '../src/app/Caso';
-import { normalesDe, rejillaDe } from '../src/app/DienteEntero';
+import { bajoElCuello, normalesDe, rejillaDe, SOLAPE_MM } from '../src/app/DienteEntero';
 import { leePly } from '../src/uos/Ply';
 import { BlobReader } from '../src/uos/Reader';
 import { UosLoader } from '../src/uos/UosLoader';
@@ -64,6 +64,58 @@ describe('hacia dónde mira cada gaussiana', () => {
   });
 });
 
+describe('del cuello hacia la raíz', () => {
+  const VUELTA = Array.from({ length: 180 }, (_, i) => i * Math.PI / 90);
+  /** Hasta dónde baja el margen en cada dirección, en mm: de 1 a 4, como sube entre diente y diente. */
+  const margen = (a: number): number => 2.5 + 1.5 * Math.cos(2 * a);
+  type Punto = readonly [giro: number, radio: number, hondo: number];
+  /** El CBCT de un diente: del borde, a -4 mm, a la punta, a 16. Su corona sobresale de la del escáner. */
+  const cbct: Punto[] = VUELTA.filter((_, i) => i % 3 === 0).flatMap((a) => [1.5, 3.5].flatMap((radio) =>
+    Array.from({ length: 41 }, (_, k) => [a, k / 2 < 8 ? radio + 1 : radio * (1 - k / 60), k / 2 - 4] as const)));
+  /** La corona del escáner: su cara de arriba y sus paredes hasta el margen. `cuales`: en qué direcciones la hay. */
+  const corona = (cuales = (_: number): boolean => true, hasta = margen): Punto[] => VUELTA.filter(cuales).flatMap((a) =>
+    [...[1, 2, 3].map((r) => [a, r, -4] as const), ...Array.from({ length: 60 }, (_, k) => [a, 4, k / 4 - 4] as const)
+      .filter(([, , h]) => h <= hasta(a))]);
+  /** Tumbado de cualquier manera: el corte no puede depender de los ejes del fichero. */
+  const POSTURA = new Matrix4().makeRotationFromEuler(new Euler(1.1, 0.4, -2)).setPosition(30, -12, 7);
+  const aqui = (p: readonly Punto[]): Float32Array => Float32Array.from(p.flatMap(([a, r, h]) =>
+    new Vector3(r * Math.cos(a), r * Math.sin(a), h).applyMatrix4(POSTURA).toArray()));
+  /** Cuánto se aparta del margen el cuello que sale, en el peor sitio. Se mira cerca de él, que es donde se corta. */
+  const error = (c: readonly Punto[], m = margen): number => {
+    const hondo = bajoElCuello(aqui(cbct), aqui(c));
+    return Math.max(...cbct.map(([a, , h], i) => Math.abs(h - m(a)) < 2 ? Math.abs(hondo[i]! - (h - m(a))) : 0));
+  };
+
+  it('el cuello sigue el margen de la corona, esté el diente como esté', () => {
+    expect(error(corona())).toBeLessThan(0.6);
+  });
+
+  it('también con la corona gastada o recortada', () => {
+    for (const hasta of [-3.5, -2, 0]) expect(error(corona(undefined, () => hasta), () => hasta)).toBeLessThan(0.3);
+  });
+
+  it('un punto suelto no lo mueve', () => {
+    expect(error([...corona(), [0.5, 4, 12]])).toBeLessThan(0.6);
+  });
+
+  it('una corona que llegue hasta la punta deja al menos media raíz', () => {
+    const tira = VUELTA.slice(0, 40).flatMap((a) => Array.from({ length: 80 }, (_, k) => [a, 4, k / 4 - 4] as const));
+    const hondo = bajoElCuello(aqui(cbct), aqui([...corona(), ...tira]));
+    expect(cbct.every(([, , h], i) => h < 9 || hondo[i]! >= 0)).toBe(true);
+  });
+
+  it('donde al escáner le falta media corona no hay cuello, y en la otra media sí', () => {
+    const hondo = bajoElCuello(aqui(cbct), aqui(corona((a) => Math.cos(a) > 0).filter(([, r]) => r === 4)));
+    const borde = cbct.flatMap(([a, r, h], i) => r > 4 && h === -4 ? [[Math.cos(a), hondo[i]!] as const] : []);
+    expect(borde.filter(([x]) => x < -0.5).every(([, h]) => h > 100)).toBe(true);
+    expect(borde.filter(([x]) => x > 0.3).every(([, h]) => h < -SOLAPE_MM)).toBe(true);
+  });
+
+  it('sin corona no hay cuello', () => {
+    expect(bajoElCuello(aqui(cbct), new Float32Array()).every((h) => h > 100)).toBe(true);
+  });
+});
+
 describe('el diente elegido', () => {
   let fotograma: () => void;
   beforeEach(() => {
@@ -86,30 +138,42 @@ describe('el diente elegido', () => {
       entero: () => puntos().find((p) => p.geometry.hasAttribute('normal')),
       raices: puntos().find((p): p is Nube<ShaderMaterial> => 'brilloGris' in (p.material as ShaderMaterial).uniforms) };
   };
+  type Gaussianas = Record<'position' | 'sigma', number[]>;
   /** Las gaussianas de ese código en el fichero. */
-  const delFichero = async (uos: UosLoader, fdi: number, sufijo = '') => {
+  const delFichero = async (uos: UosLoader, fdi: number, sufijo = ''): Promise<Gaussianas> => {
     const lee = (id: string): Promise<Uint8Array> => uos.bytes(uos.porPrioridad.find((a) => a.id === id + sufijo)!);
     const { columnas: c } = leePly(await lee('asset.field'));
     const codigos = new Int16Array((await lee('asset.seg_field')).slice().buffer);
     const suyas = [...codigos.keys()].filter((i) => codigos[i] === fdi);
     return { position: suyas.flatMap((i) => [c['x']![i]!, c['y']![i]!, c['z']![i]!]), sigma: suyas.map((i) => c['density']![i]!) };
   };
-  const queLleva = (p: Nube<Material | Material[]> | undefined) => p && Object.fromEntries(
-    ['position', 'sigma'].map((k) => [k, [...p.geometry.getAttribute(k).array]]));
+  const queLleva = (p: Nube<Material | Material[]> | undefined): Gaussianas | undefined => p && {
+    position: [...p.geometry.getAttribute('position').array], sigma: [...p.geometry.getAttribute('sigma').array] };
 
-  it('se ve con todo lo que el CBCT numera como suyo y nada más, esté o no puesta la capa de raíces', async () => {
-    const { uos, visor, entero, raices } = await abre();
+  /** Lo que se dibuja del CBCT es la raíz de ese diente, entera, y nada de su corona, que mide 8 mm. */
+  const esSuRaiz = (dibujado: Gaussianas, todo: Gaussianas): void => {
+    const altura = (g: Gaussianas, i: number): number => g.position[i * 3 + 2]!;
+    const borde = Math.min(...todo.sigma.map((_, i) => altura(todo, i)));
+    const desde = (mm: number, g: Gaussianas): number[][] => g.sigma.flatMap((s, i) =>
+      altura(g, i) > borde + mm ? [[...g.position.slice(i * 3, i * 3 + 3), s]] : []);
+    expect(desde(6.5, dibujado)).toEqual(desde(6.5, todo));
+    expect(desde(5.5, dibujado)).toHaveLength(dibujado.sigma.length);
+  };
+  /** Con detalle: con ocho puntos por corona no se sabe dónde acaba. */
+  const FINO = { paso: 1, porCorona: 2000 };
+
+  it('del CBCT se ve su raíz y nada más, esté o no puesta la capa de raíces', async () => {
+    const { uos, visor, entero, raices } = await abre(FINO);
     expect(entero()).toBeUndefined();
     visor.resalta(23);
-    const suyo = await delFichero(uos, 23);
-    expect(suyo.sigma.length).toBeGreaterThan(20);
-    expect(queLleva(entero())).toEqual(suyo);
+    const suyo = queLleva(entero())!;
+    esSuRaiz(suyo, await delFichero(uos, 23));
     expect(entero()!.matrix).toEqual(raices!.matrix);
     visor.enciendeRaices(false);
     expect(raices!.visible).toBe(false);
     expect([queLleva(entero()), entero()!.visible]).toEqual([suyo, true]);
     visor.resalta(11);
-    expect(queLleva(entero())).toEqual(await delFichero(uos, 11));
+    esSuRaiz(queLleva(entero())!, await delFichero(uos, 11));
     visor.resalta(null);
     expect(entero()).toBeUndefined();
   });
@@ -185,12 +249,22 @@ describe('el diente elegido', () => {
   });
 
   it('con dos visitas, cada lado enseña el de su CBCT', async () => {
-    const dos: OpcionesCaso = { segunda: { unida: true, conCbct: true, arcada: { desgaste: { 23: 3 } } } };
+    const dos: OpcionesCaso = { ...FINO, segunda: { unida: true, conCbct: true } };
     const [a, b] = [await abre(dos, 'v1'), await abre(dos, 'v2')];
     for (const { visor } of [a, b]) visor.resalta(23);
-    const [suyo, otro] = [await delFichero(a.uos, 23), await delFichero(b.uos, 23, '_v2')];
-    expect(otro).not.toEqual(suyo);
-    expect([queLleva(a.entero()), queLleva(b.entero())]).toEqual([suyo, otro]);
+    esSuRaiz(queLleva(a.entero())!, await delFichero(a.uos, 23));
+    esSuRaiz(queLleva(b.entero())!, await delFichero(b.uos, 23, '_v2'));
+    expect([a.entero()!.matrix, b.entero()!.matrix]).toEqual([a.raices!.matrix, b.raices!.matrix]);
+    expect(a.entero()!.matrix).not.toEqual(b.entero()!.matrix);
+  });
+
+  it('sin escaneo, o si el escaneo no lo numera, el CBCT lo enseña entero, corona incluida', async () => {
+    const sinCompuesto = ['asset.composite', 'asset.seg_composite', 'asset.seg_appearance'];
+    for (const cambia of [sin(...sinCompuesto, 'asset.appearance'), sin(...sinCompuesto)]) {
+      const { uos, visor, entero } = await abre({ ...FINO, cambia });
+      visor.resalta(23);
+      expect(queLleva(entero())).toEqual(await delFichero(uos, 23));
+    }
   });
 
   it('al abrir otra cosa y al cerrar se suelta su geometría', async () => {

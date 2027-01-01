@@ -830,14 +830,15 @@ export class Visor {
    * Enciende una pieza y apaga el resto. `null` las devuelve todas.
    *
    * A todos: `splats` guarda el estado y apaga las demás raíces; `apariencia` es quien de verdad
-   * se ve, y aísla la pieza apagando las demás escenas; y `diente` enseña la suya entera, también
-   * con la capa de raíces quitada.
+   * se ve, y aísla la pieza apagando las demás escenas; y `diente` enseña lo que le falta a su
+   * corona, del cuello hacia la raíz, también con la capa de raíces quitada.
    */
   resalta(fdi: number | null): void {
     this.splats.resalta(fdi);
     this.apariencia.resalta(fdi);
     this.superficie.resalta(fdi);
-    this.diente.pon(fdi === null || !this.raicesId ? null : this.splats.piezaDe(this.raicesId, fdi));
+    if (fdi === null || !this.raicesId) this.diente.pon(null);
+    else this.diente.pon(this.splats.piezaDe(this.raicesId, fdi), this.splats.coronaDe(fdi));
   }
 
   /** El centro de una pieza en el marco de la escena, o `null` si nada de lo dibujado la numera. */
