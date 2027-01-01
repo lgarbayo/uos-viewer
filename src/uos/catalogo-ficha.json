@@ -1,6 +1,6 @@
 {
  "tablas": {
-  "campos.csv": "4422cf44a14ec9f436eb7e96a050f301725e96fa9e3597a05c337b99281a9e82",
+  "campos.csv": "7d271b3cb08fa17a9e660130c62d5e72b0fdd8da2bc2de2d7aff770b712c305b",
   "reglas.csv": "95c7416f9561bd42a7eb0131caa5f73711af9502a50e324a548391ab4161da81",
   "fuentes.csv": "68f2439f21d4ba249f43e1cc4e45ff3780cad924fcc2d7e97b8751f9bcbe98be"
  },
@@ -40,7 +40,7 @@
   "previous_bleeding": {"grupo":"Health","tipo":"flag","niveles":["case"],"es":"Sangrados previos","en":"Earlier bleeding problems","nada":"Sin sangrados previos"},
   "bleeding_condition": {"grupo":"Health","tipo":"codes","niveles":["case"],"es":"Enfermedad que favorece el sangrado","en":"Disease that raises the bleeding risk","nada":"Ninguna","opciones":{"liver":"hígado","kidney":"riñón","bone_marrow":"médula"}},
   "inr": {"grupo":"Health","tipo":"number","niveles":["case"],"es":"INR","en":"INR","min":0.5,"max":20},
-  "bone_drug": {"grupo":"Health","tipo":"text","niveles":["case"],"es":"Fármaco que afecta al hueso de la mandíbula","en":"Drug that affects the jaw bone, taken now or before","repite":true,"nada":"Ni lo toma ni lo tomó"},
+  "bone_drug": {"grupo":"Health","tipo":"text","niveles":["case"],"es":"Fármaco que puede dañar el hueso de la mandíbula","en":"Drug that affects the jaw bone, taken now or before","repite":true,"nada":"Ni lo toma ni lo tomó"},
   "bone_drug_class": {"grupo":"Health","tipo":"code","niveles":["case"],"es":"Clase de fármaco del hueso","en":"Class of the bone drug","repite":true,"opciones":{"bisphosphonate":"bifosfonato","denosumab":"denosumab","other":"otro"}},
   "bone_drug_route": {"grupo":"Health","tipo":"code","niveles":["case"],"es":"Vía del fármaco del hueso","en":"Route of the bone drug","repite":true,"opciones":{"oral":"por la boca","intravenous":"en vena","subcutaneous":"bajo la piel"}},
   "bone_drug_start": {"grupo":"Health","tipo":"date","niveles":["case"],"es":"Desde cuándo toma el fármaco del hueso","en":"Bone drug taken since","repite":true},
