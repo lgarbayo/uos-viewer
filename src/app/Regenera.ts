@@ -21,6 +21,7 @@
 import type { Asset } from '../uos/Manifest';
 import { leeGlb, type MallaGlb } from '../uos/Glb';
 import { PERFIL_APARIENCIA } from '../uos/Identificadores';
+import { leeInferencias } from '../uos/Inferencia';
 import { leeEtiquetas } from '../uos/Etiquetas';
 import { leePly } from '../uos/Ply';
 import type { CampoPly } from '../uos/Ply';
@@ -556,9 +557,10 @@ export async function gaussianasDeColor(
 }
 
 /**
- * Los códigos FDI que la capa clínica declara con color medido.
+ * Los códigos FDI que el contenedor declara con color medido: en `derived/` o, en los de antes, en
+ * `clinical/`. Ver `colorMedido`.
  *
- * ⚠️ Si el contenedor no trae capa clínica se devuelve la lista vacía, y entonces **ninguna
+ * ⚠️ Si no lo declara en ninguno de los dos se devuelve la lista vacía, y entonces **ninguna
  * pieza** queda marcada como medida. Es lo correcto y es incómodo a propósito: sin nada que
  * declare de qué coronas se midió el color, afirmar que alguna lo está sería inventarlo.
  */
@@ -566,11 +568,11 @@ async function piezasConColor(uos: UosLoader): Promise<number[]> {
   const doc = uos
     .de('document')
     .find((a) => !a.external && a.uri.startsWith('clinical/') && a.media_type === 'application/json');
-  if (!doc) return [];
-  const capa = JSON.parse(new TextDecoder().decode(await uos.bytes(doc))) as {
+  const capa = (doc ? JSON.parse(new TextDecoder().decode(await uos.bytes(doc))) : {}) as {
     teeth?: { fdi?: string | number; color?: unknown }[];
   };
-  return (capa.teeth ?? [])
+  const { inferencias } = await leeInferencias(uos);
+  return [...capa.teeth ?? [], ...inferencias.flatMap((x) => [...x.piezas.values()])]
     .filter((t) => t.color)
     .map((t) => Number(t.fdi))
     .filter((n) => Number.isFinite(n));

@@ -675,6 +675,10 @@ en su propio bloque, con su Capa, el modelo y el documento del que salieron, y n
 que dice el informe: un pH que un modelo dedujo no puede leerse como uno que alguien midió. Las
 medidas que no son de una pieza salen igual, en «Clínico».
 
+**El color de cada diente va también en ese bloque**, y dice otra cosa: lo midió un programa en una foto, y
+qué píxeles son de qué diente lo puso un modelo. Los contenedores de antes lo traen con el informe, y ahí se
+sigue enseñando. El odontograma y la arcada que se exporta lo leen de los dos sitios.
+
 **Si una medida trae su error, sale con ella y dice de qué error habla.** El de precisión es cuánto cambia
 el número al medirlo de otra forma, y no quiere decir que sea correcto. El de exactitud es cuánto se aparta
 de una medida de referencia. «Se intentó calcular y no se conoce» y «nadie lo ha declarado» se dicen por
@@ -708,7 +712,7 @@ el visor:
 - `sintetico-revision.uos`, esa segunda visita en un fichero aparte, para abrirla junto al primero.
 - `sintetico-ficha.uos`, el primero con una ficha del caso inventada, enviado para una segunda opinión.
 
-Todos traen la malla de su escaneo, para probar la luz, y una medida con su error.
+Todos traen la malla de su escaneo, para probar la luz, el color de cada diente y una medida con su error.
 
 El generador escribe también esa serie DICOM (`tests/sintetico/dicom.ts`), con un
 nombre de paciente inventado que los tests buscan en todo lo que sale del lector.

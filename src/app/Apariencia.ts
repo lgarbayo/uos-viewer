@@ -172,7 +172,7 @@ export class Apariencia {
     // Partiendo por `region_id`, aislar una pieza es mover un uniform.
     // ⚠️ **La oclusión se aplica ANTES de partir, y aquí es donde el color y la sombra se
     // juntan por primera vez.** El emisor las manda separadas a propósito: `f_dc` es el
-    // albedo medido del paciente —el mismo que declara `clinical/observations.json`— y `ao`
+    // albedo medido del paciente —el mismo que declaran los valores clínicos— y `ao`
     // es un factor de visualización que él calcula. Quien quiera el tono lee el fichero;
     // quien quiera verlo, multiplica. Esto es lo segundo.
     const conSombra = aplicaOclusion(bytes);
