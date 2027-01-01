@@ -192,10 +192,12 @@ const VERTEX = /* glsl */ `
   uniform float tope;
   // 1 = perspectiva (el tamano cae con la distancia), 0 = ortografica (no cae).
   uniform float perspectiva;
+  uniform float alFondo;
   void main() {
     vAlfa = clamp(sigma * ganancia * grosor, 0.0, 1.0);
     vec4 vista = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * vista;
+    if (alFondo > 0.5) gl_Position.z = gl_Position.w * 0.999999;
     // El tamaño es la proyección de VERDAD y no una constante a ojo: un radio r a
     // distancia d ocupa r * altura / (2 * tan(fov/2)) / d pixeles. Ver el comentario de
     // TAMANO_MAXIMO, que es donde se explica por que esto importaba tanto.
@@ -416,10 +418,12 @@ export class Splats {
       /** Ganancia de display de ESTA capa. Por defecto `GANANCIA_DISPLAY`. */
       ganancia?: number;
       composicion?: Composicion;
+      /** Va siempre detrás de la superficie del escaneo, esté donde esté. Ver `Superficie`. */
+      alFondo?: boolean;
     } = {},
   ): void {
     const { origen, medida = false, nota = '', matriz, ganancia = GANANCIA_DISPLAY,
-      composicion = 'emision' } = opciones;
+      composicion = 'emision', alFondo = false } = opciones;
     const { x, y, z, density } = campo.columnas;
     if (!x || !y || !z || !density) {
       throw new Error(
@@ -468,6 +472,7 @@ export class Splats {
           escala: { value: 1000.0 },
           tope: { value: TAMANO_MAXIMO },
           perspectiva: { value: 1.0 },
+          alFondo: { value: alFondo ? 1.0 : 0.0 },
         },
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
@@ -705,11 +710,10 @@ export class Splats {
   /**
    * Que pieza hay bajo el cursor, o `null`. Selección por PASE, no por proyección.
    *
-   * ⚠️ **Esta es la mitad semantica del visor en un contenedor de solo gaussianas.** El
-   * spec resuelve el picking con un raycast contra los vertices de `scene.glb`; aqui no
-   * hay malla —es la decision del formato— asi que la pregunta se le hace a lo que de
-   * verdad esta pintado: se redibuja el pixel del cursor con el codigo FDI como color, con
-   * profundidad encendida, y gana la gaussiana mas cercana a la camara.
+   * ⚠️ **Esta es la mitad semantica del visor, y no necesita malla.** El spec resuelve el
+   * picking con un raycast contra los vertices de `scene.glb`; aqui la pregunta se le hace a
+   * las gaussianas, que son lo que se ve al abrir: se redibuja el pixel del cursor con el
+   * codigo FDI como color, con profundidad encendida, y gana la mas cercana a la camara.
    *
    * Se usa `setViewOffset` para que ese unico pixel ocupe todo el viewport de un destino
    * de 1x1: es una camara con la misma proyeccion, recortada. Asi se dibuja un pixel y no

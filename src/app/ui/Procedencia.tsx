@@ -17,10 +17,13 @@ import type { ReactNode } from 'react';
 
 import type { Cortes } from '../Espaciado';
 import type { Caso } from '../Caso';
+import type { InfoSuperficie } from '../Superficie';
 import { numero, useIdioma, type Idioma } from './idioma';
 
 interface Props {
   readonly caso: Caso;
+  /** La superficie del escaneo si se ve con luz. `null`: se ven las gaussianas. */
+  readonly superficie: InfoSuperficie | null;
   readonly huesoVisible: boolean;
   readonly alCambiarHueso: (si: boolean) => void;
   readonly enciaVisible: boolean;
@@ -54,7 +57,15 @@ const es = {
   ningunDerived: 'ningún derived_seg las numera',
   noSePintan: (id: ReactNode) => <>las gaussianas del escáner de {id} no se pintan:</>,
   soloCbct: '. Sólo se ve el CBCT',
-  niApariencia: 'este contenedor no trae ni apariencia ni gaussianas del escáner: sólo se ve el CBCT',
+  superficieDe: (id: ReactNode) => <>superficie de {id}. La luz y el brillo los pone el visor</>,
+  colorMarfil: 'color de visualización, marfil neutro: no hay apariencia que se lo dé',
+  heredados: (n: string, total: string) =>
+    `${n} de ${total} vértices no tienen encima ninguna gaussiana de su pieza: llevan el color de los de al lado`,
+  sinColor: (n: string, total: string) =>
+    `${n} de ${total} vértices no tienen de quién tomar el color: van en un marfil neutro, que no es el suyo`,
+  superficieSinNumerar: 'la superficie no trae numeración: se ve entera, sin quitar la encía ni aislar una pieza',
+  niApariencia: 'este contenedor no trae ni apariencia ni gaussianas del escáner',
+  conElBoton: 'La malla de su escaneo sí viaja: se ve con el botón «Con luz y brillo»',
   numeracion: 'Numeración FDI',
   seleccionOdontograma: 'selección y odontograma',
   por: (quien: string) => `por ${quien}`,
@@ -95,6 +106,7 @@ const es = {
     tendría {c.esperados}, y el mayor hueco mide {numero(i, c.hueco, 2)} mm. Las franjas son
     los cortes que faltan, no hueso: el visor no los rellena</>,
   apagadoPorCortes: 'apagado por defecto',
+  siguenGaussianas: 'Las raíces y el hueso siguen siendo gaussianas del CBCT. La superficie tapa las raíces que tiene detrás, y el hueso va siempre detrás de ella',
   conductos: 'Conductos nerviosos',
   conductosNota: 'este contenedor no trae esa capa, y el visor no la infiere',
   noEsReferencia: 'No es anatomía de referencia ajustada a una imagen: todo lo dibujado es de este paciente',
@@ -125,7 +137,15 @@ const TEXTOS: Record<Idioma, typeof es> = {
     ningunDerived: 'no derived_seg numbers them',
     noSePintan: (id) => <>the scanner Gaussians from {id} are not drawn:</>,
     soloCbct: '. Only the CBCT is shown',
-    niApariencia: 'this container carries neither an appearance nor scanner Gaussians: only the CBCT is shown',
+    superficieDe: (id) => <>surface from {id}. The viewer adds the light and gloss</>,
+    colorMarfil: 'display color, a neutral ivory: there is no appearance to give it',
+    heredados: (n, total) =>
+      `${n} of ${total} vertices have no Gaussian of their own tooth over them: they take the color of their neighbors`,
+    sinColor: (n, total) =>
+      `${n} of ${total} vertices have nowhere to take a color from: they are a neutral ivory, which is not theirs`,
+    superficieSinNumerar: 'the surface carries no numbering: it is shown whole, without hiding the gingiva or isolating a tooth',
+    niApariencia: 'this container carries neither an appearance nor scanner Gaussians',
+    conElBoton: 'The mesh of its scan is there: the “With light and gloss” button shows it',
     numeracion: 'FDI numbering',
     seleccionOdontograma: 'selection and odontogram',
     por: (quien) => `by ${quien}`,
@@ -167,6 +187,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
       would have {c.esperados}, and the largest gap is {numero(i, c.hueco, 2)} mm. The stripes
       are the missing slices, not bone: the viewer does not fill them in</>,
     apagadoPorCortes: 'off by default',
+    siguenGaussianas: 'The roots and the bone are still CBCT Gaussians. The surface covers the roots behind it, and the bone is always drawn behind it',
     conductos: 'Nerve canals',
     conductosNota: 'this container does not carry that layer, and the viewer does not infer it',
     noEsReferencia: 'This is not reference anatomy fitted to an image: everything drawn belongs to this patient',
@@ -175,7 +196,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
 };
 
 export function Procedencia({
-  caso, huesoVisible, alCambiarHueso, enciaVisible, alCambiarEncia, raicesVisibles,
+  caso, superficie, huesoVisible, alCambiarHueso, enciaVisible, alCambiarEncia, raicesVisibles,
   alCambiarRaices,
 }: Props) {
   const idioma = useIdioma();
@@ -183,7 +204,7 @@ export function Procedencia({
   const n = (v: number) => numero(idioma, v);
   const mm = (v: number, decimales: number) => numero(idioma, v, decimales);
   const { apariencia, escaner, escanerFallido, hueso, segmentador, hayEtiquetas } = caso;
-  if (!apariencia && !escaner && !hueso && !escanerFallido) return null;
+  if (!apariencia && !escaner && !hueso && !escanerFallido && !caso.malla) return null;
   const reg = hueso?.colocacion;
   // El régimen de las etiquetas lo dice SU sidecar, no el visor.
   const seg = caso.segmentaciones.find((s) => s.id === caso.etiquetas);
@@ -197,31 +218,56 @@ export function Procedencia({
       : <span className="sinver">{t.capaNoDeclarada}</span>;
   };
   const cortes = hueso?.cortes?.incompleto ? hueso.cortes : null;
+  /** La apariencia que da su color a lo que se ve. La superficie puede quedarse sin él aunque haya una. */
+  const deColor = superficie && superficie.color === null ? null : apariencia;
+  /** Quién separa la encía de lo que se ve: las gaussianas y la malla llevan cada una sus etiquetas. */
+  const separa = superficie?.numerada ? superficie.etiquetas ?? superficie.id : caso.etiquetas;
+  const sinNumerar = superficie && !superficie.numerada && (
+    <div className="nota sinver">{t.superficieSinNumerar}
+      {superficie.motivo && <>: <Diag>{superficie.motivo}</Diag></>}</div>
+  );
   return (
     <aside className="procedencia" aria-label={t.aria}>
       <h3>{t.titulo}</h3>
       <ul>
-        {apariencia && (
+        {!deColor && superficie && (
+          <li>
+            <span className="muestra-capa marfil" aria-hidden="true" />
+            <div>
+              <b>{t.coronas}</b> · {t.formaEscaner}
+              <div className="nota">{t.superficieDe(<code>{superficie.id}</code>)}</div>
+              <div className="nota">{t.colorMarfil}</div>
+              {sinNumerar}
+            </div>
+          </li>
+        )}
+        {deColor && (
           <li>
             <span className="muestra-capa corona" aria-hidden="true" />
             <div>
               <b>{t.coronas}</b> · {t.escaneoPaciente}
+              {superficie && <div className="nota">{t.superficieDe(<code>{superficie.id}</code>)}</div>}
               <div className="nota">
-                {t.colorApariencia} <code>{apariencia.id}</code>
-                {apariencia.medida ? t.medido : t.noMedido}
+                {t.colorApariencia} <code>{deColor.id}</code>
+                {deColor.medida ? t.medido : t.noMedido}
               </div>
               {/* ⚠️ **La nota del sidecar, tal cual.** En el caso A de noviembre dice que el
                   color está condicionado por la etiqueta de cada gaussiana, y se ve: una
                   franja de encía de unos 2 mm alrededor de cada corona sale del color del
                   diente, porque el ajuste la tomó por diente. El visor no recolorea —el
                   color es el del contenedor—, pero quien mira tiene que poder leerlo. */}
-              {apariencia.nota && (
-                <div className="nota">{t.notaEmisor} <q>{apariencia.nota}</q></div>
+              {deColor.nota && (
+                <div className="nota">{t.notaEmisor} <q>{deColor.nota}</q></div>
               )}
+              {superficie && superficie.heredados > 0 && <div className="nota">
+                {t.heredados(n(superficie.heredados), n(superficie.vertices))}</div>}
+              {superficie && superficie.sinColor > 0 && <div className="nota sinver">
+                {t.sinColor(n(superficie.sinColor), n(superficie.vertices))}</div>}
+              {sinNumerar}
             </div>
           </li>
         )}
-        {!apariencia && escaner && (
+        {!apariencia && !superficie && escaner && (
           <li>
             <span className="muestra-capa marfil" aria-hidden="true" />
             <div>
@@ -254,7 +300,7 @@ export function Procedencia({
             </div>
           </li>
         )}
-        {!apariencia && !escaner && (
+        {!apariencia && !superficie && !escaner && (
           <li>
             <span className="muestra-capa ausente" aria-hidden="true" />
             <div>
@@ -263,7 +309,8 @@ export function Procedencia({
                 // El contenedor SÍ las trae: decir que no sería falso.
                 ? <div className="nota sinver">{t.noSePintan(<code>{escanerFallido.id}</code>)}{' '}
                   <Diag>{escanerFallido.motivo}</Diag>{t.soloCbct}</div>
-                : <div className="nota">{t.niApariencia}</div>}
+                : <div className="nota">{t.niApariencia}{hueso && t.soloCbct}</div>}
+              {caso.malla && <div className="nota">{t.conElBoton}</div>}
             </div>
           </li>
         )}
@@ -304,9 +351,8 @@ export function Procedencia({
               <span><b>{t.encia}</b> · {enciaVisible ? t.visible : t.oculta}</span>
             </label>
             <div className="nota">
-              {t.laSepara(<code>{caso.etiquetas}</code>,
-                caso.etiquetas ? capaDe(caso.etiquetas) : t.capaNoDeclarada)}
-              {caso.sinAislar.length > 0 && t.vanConElla(caso.sinAislar)}
+              {t.laSepara(<code>{separa}</code>, separa ? capaDe(separa) : t.capaNoDeclarada)}
+              {!superficie && caso.sinAislar.length > 0 && t.vanConElla(caso.sinAislar)}
             </div>
           </li>
         )}
@@ -374,8 +420,9 @@ export function Procedencia({
           </div>
         </li>
       </ul>
+      {superficie && (caso.raices || hueso) && <p className="nota">{t.siguenGaussianas}.</p>}
       <p className="nota">
-        {t.noEsReferencia}{hueso && (apariencia || escaner) ? t.dosModalidades : ''}.
+        {t.noEsReferencia}{hueso && (apariencia || escaner || superficie) ? t.dosModalidades : ''}.
       </p>
     </aside>
   );

@@ -117,6 +117,8 @@ export interface Caso extends Abierto {
   readonly sinAislar: readonly number[];
   /** El `derived_seg` que da la selección y el odontograma, o `null`. */
   readonly etiquetas: string | null;
+  /** La malla del escaneo que se puede enseñar con luz, o `null` si no viaja. */
+  readonly malla: string | null;
   readonly volumen: VolumenCaso | null;
   /** Lo que declara cada segmentación de `derived/`. Ver `Segmentacion.ts`. */
   readonly segmentaciones: readonly Segmentacion[];
@@ -132,11 +134,10 @@ export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
   // Con una sola visita no se filtra: un asset que la nombre mal se sigue enseñando, como siempre.
   const uos = visita && visitasDe(entero.manifiesto).length > 1 ? entero.deVisita(visita.id) : entero;
 
-  // ⚠️ **Las capas GAUSSIANAS son lo único que se dibuja, y son EL MODELO.** El contenedor
-  // lleva sólo el campo gaussiano y el manifiesto —el escaneo original viaja fuera,
-  // nombrado por su sha256—, así que no hay malla que enseñar mientras.
+  // ⚠️ **Las capas GAUSSIANAS son EL MODELO, y lo que se ve al abrir.** La malla del escaneo,
+  // si viaja, se prepara por detrás y sólo se enseña cuando alguien la pide. Ver `Superficie`.
   const { marcos, avisos, region, apariencia, hueso, escaner, escanerFallido, raices, encia,
-    etiquetas } = await visor.carga(uos, gen);
+    etiquetas, malla } = await visor.carga(uos, gen);
 
   const vistas = await vistasDe(uos, marcos.escena, visor.caja);
   if (vistas[0]) visor.escena.aplicaVista(vistas[0].camera);
@@ -259,6 +260,7 @@ export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
     encia,
     sinAislar: [...visor.apariencia.sinAislar].sort((a, b) => a - b),
     etiquetas,
+    malla,
     volumen,
     segmentaciones,
     frontera: conFrontera?.frontera ? { id: conFrontera.id, piezas: conFrontera.frontera } : null,

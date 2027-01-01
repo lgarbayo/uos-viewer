@@ -13,7 +13,7 @@
  * arrancaría sobre un contexto muerto. Un lienzo por montaje evita la trampa entera.
  */
 
-import { Vector3, type Box3 } from 'three';
+import { Box3, Vector3 } from 'three';
 
 import type { Asset } from '../uos/Manifest';
 import type { DescriptorVolumen } from '../uos/Serie';
@@ -33,6 +33,7 @@ import {
 import { mideCortes, type Cortes } from './Espaciado';
 import { coloca, marcosDe, type Colocacion, type MarcosDeVisita } from './Marcos';
 import { compruebaApariencia, Splats, type Composicion } from './Splats';
+import { Superficie, type InfoSuperficie } from './Superficie';
 
 /** Falso color por capa del campo de DENSIDAD. NO significa tejido: distingue capas. */
 const TONOS: Record<string, [number, number, number]> = {
@@ -216,6 +217,8 @@ export interface ResultadoCapas {
   readonly encia: boolean;
   /** El `derived_seg` cuyas etiquetas dan la selección y el odontograma, o `null`. */
   readonly etiquetas: string | null;
+  /** La malla del escaneo que se puede enseñar con luz, o `null` si no viaja. Ver `Superficie`. */
+  readonly malla: string | null;
 }
 
 /**
@@ -270,6 +273,11 @@ export class Visor {
    * dentro, así que preguntarle a él por un índice no devolvería el nuestro.
    */
   readonly apariencia = new Apariencia();
+  /** La superficie del escaneo con luz. Se prepara al cargar y sólo se ve si se pide con `ponLuz`. */
+  private readonly superficie: Superficie;
+  private conLuz = false;
+  /** La caja de esa superficie, desde que se carga: para encuadrar un caso que sólo traiga eso. */
+  private cajaMalla: Box3 | null = null;
   private fotograma = 0;
   private tema: Tema = 'oscuro';
   private huesoId: string | null = null;
@@ -284,6 +292,7 @@ export class Visor {
     contenedor.appendChild(this.lienzo);
     this.escena = new Escena(this.lienzo);
     this.splats = new Splats(this.escena.scene);
+    this.superficie = new Superficie(this.escena.scene);
     this.bucle();
   }
 
@@ -293,6 +302,7 @@ export class Visor {
     // en vivo: al redimensionar y al aplicar una vista guardada.
     this.splats.sincroniza(this.lienzo.height || 1, this.escena.camera);
     this.escena.dibuja();
+    if (this.conLuz) this.apariencia.ordena(this.escena.renderer, this.escena.camera);
     this.fotograma = requestAnimationFrame(this.bucle);
   };
 
@@ -313,6 +323,7 @@ export class Visor {
     this.lienzo.remove();
     return this.apariencia.dispose().finally(() => {
       this.splats.dispose();
+      this.superficie.dispose();
       this.escena.dispose();
     });
   }
@@ -322,6 +333,9 @@ export class Visor {
     const gen = ++this.generacion;
     this.huesoId = null;
     this.raicesId = null;
+    this.conLuz = false;
+    this.cajaMalla = null;
+    this.superficie.limpia();
     this.splats.limpia();
     await this.apariencia.limpia();
     return gen;
@@ -369,20 +383,26 @@ export class Visor {
     /** Las coronas del escáner que había y no se pintaron, y por qué. */
     let escanerFallido: { id: string; motivo: string } | null = null;
     let compuestoDescartado: { id: string; motivo: string } | null = null;
+    /** El primer GLB con triángulos en el marco de la escena: la superficie que midió el escáner. */
+    let malla: Asset | null = null;
 
     let deGlb = false;
     for (const escena of uos.de('mesh_gs_scene').filter(
       (a) => !a.external && a.media_type === 'model/gltf-binary')) {
       try {
-        const malla = leeGlb(await uos.bytes(escena), true);
+        const glb = leeGlb(await uos.bytes(escena), true);
         this.sigueSiendo(gen);
-        if (malla.splats) {
+        if (!malla && glb.primitivas.length && escena.frame === marco) {
+          malla = escena;
+          this.cajaMalla = new Box3().setFromArray(glb.posiciones);
+        }
+        if (glb.splats) {
           enSuMarco(escena);
           // ⚠️ `KHR_gaussian_splatting` transporta gaussianas; no tiene dónde decir que
           // `region_id` es inferencia con vocabulario ISO-3950. Eso lo dice el sidecar.
           const d = await uos.sidecar<DescriptorGS>(escena);
-          let campo = campoDesdeSplats(malla.splats);
-          const inferred = await leeEtiquetas(uos, escena, campo.n, malla.splats.posiciones);
+          let campo = campoDesdeSplats(glb.splats);
+          const inferred = await leeEtiquetas(uos, escena, campo.n, glb.splats.posiciones);
           this.sigueSiendo(gen);
           if (inferred) campo = { ...campo, columnas: { ...campo.columnas,
             region_id: Float32Array.from(inferred.labels) } };
@@ -406,7 +426,7 @@ export class Visor {
               vocabulary: inferred.meta.encoding?.vocabulary ?? null };
             etiquetas = inferred.asset.id;
             avisos.push('Selección dental basada en segmentación inferida; las fronteras requieren revisión.');
-          } else if (!malla.splats.regionId) avisos.push(
+          } else if (!glb.splats.regionId) avisos.push(
             `${escena.id}: apariencia sin etiquetas FDI; no permite aislar piezas.`);
         }
       } catch (e) {
@@ -507,6 +527,7 @@ export class Visor {
               nota: d.note ?? '',
               ganancia: esHueso ? GANANCIA_HUESO : undefined,
               composicion: esHueso ? tema.hueso : 'emision',
+              alFondo: esHueso,
             });
           if (esHueso) {
             const capa = this.splats.capas.find((c) => c.id === a.id)!;
@@ -579,18 +600,27 @@ export class Visor {
     // solos dentro del cristal. El corte es la numeración (Capa 3): el código 0 es «sin
     // asignar», que es la encía y todo lo que el modelo no asignó. La interfaz lo dice.
     const encia = this.apariencia.separaEncia;
-    if (encia) this.apariencia.enciendeEncia(false);
+    if (encia) this.enciendeEncia(false);
 
     if (this.apariencia.sinAislar.length) avisos.push(
       `Las piezas ${[...this.apariencia.sinAislar].sort((a, b) => a - b).join(', ')} se dibujan ` +
       'con la encía y no se pueden aislar: no caben como escena propia en el rasterizador.');
 
+    // ⚠️ Un fallo de los de arriba puede ser justo que se abrió otra cosa: sin esto, la superficie
+    // de este caso se prepararía encima de la del nuevo.
+    this.sigueSiendo(gen);
     // El grupo del rasterizador se cuelga DESPUÉS de cargar: se crea perezosamente y un
     // `.uos` sin apariencia no lo llega a instanciar.
     const gs = this.apariencia.grupo;
     if (gs && gs.parent !== this.escena.scene) this.escena.scene.add(gs);
+    if (malla) {
+      const { renderer, scene } = this.escena;
+      this.superficie.prepara(uos, malla, apariencia?.id ?? null,
+        // El shader se compila ya: si no, el primer clic se llevaría la espera.
+        (m) => renderer.compile(m, this.escena.camera, scene));
+    }
     return { marcos, avisos, region, apariencia, hueso, escaner, escanerFallido, raices, encia,
-      etiquetas };
+      etiquetas, malla: malla?.id ?? null };
   }
 
   /** Pinta las raíces del CBCT como capa de densidad aparte. Ver `carga`. */
@@ -637,9 +667,9 @@ export class Visor {
     const idx = indicesDelEscaner(campo);
     if (idx.length === 0) throw new Error('el compuesto no trae gaussianas con `source_modality = 1`');
 
-    // ⚠️ **La malla del escáner no se dibuja**, pero indexa dos cosas que sirven a estas
-    // gaussianas si, y sólo si, sus vértices SON ellas: sus normales (el relieve) y, si el
-    // compuesto no numera el escáner, su `derived_seg`. La correspondencia se mide aquí.
+    // ⚠️ **La malla del escáner indexa dos cosas que sirven a estas gaussianas** si, y sólo
+    // si, sus vértices SON ellas: sus normales (el relieve) y, si el compuesto no numera el
+    // escáner, su `derived_seg`. La correspondencia se mide aquí.
     let normales: Float32Array | null = null;
     let relieve: InfoEscaner['relieve'] = { sinRelieve: 'el contenedor no trae la malla del escáner' };
     let posMalla: Float32Array | null = null;
@@ -732,6 +762,7 @@ export class Visor {
     const t = TEMA_3D[tema];
     this.escena.ponFondo(t.centro, t.borde);
     this.apariencia.ponBrilloGris(t.brilloGris);
+    this.superficie.ponBrilloGris(t.brilloGris);
     if (this.huesoId) this.splats.ponComposicion(t.hueso, t.tonoHueso, this.huesoId);
     if (this.raicesId) this.splats.ponComposicion(t.raiz, t.tonoRaiz, this.raicesId);
   }
@@ -746,15 +777,33 @@ export class Visor {
     if (this.raicesId) this.splats.enciende(this.raicesId, si);
   }
 
-  /** Enciende o apaga la encía (las escenas de código 0) del rasterizador. */
+  /** Enciende o apaga la encía: las gaussianas de código 0 y los vértices de código 0. */
   enciendeEncia(si: boolean): void {
     this.apariencia.enciendeEncia(si);
+    this.superficie.enciendeEncia(si);
   }
 
-  /** La caja de la apariencia, o la de la primera capa si no la hay. */
+  /** Cuando la superficie con luz se pueda enseñar, y de dónde sale. Ver `Superficie.espera`. */
+  luzLista(): Promise<InfoSuperficie> {
+    return this.superficie.espera();
+  }
+
+  /**
+   * Cambia las coronas y la encía entre sus gaussianas y la superficie del escaneo con luz. Las
+   * raíces y el hueso son gaussianas del CBCT en los dos modos.
+   *
+   * La cámara, la pieza elegida y las capas no se tocan: las dos las llevan puestas a la vez.
+   */
+  ponLuz(si: boolean): void {
+    this.conLuz = this.superficie.enseña(si);
+    const gs = this.apariencia.grupo;
+    if (gs) gs.visible = !this.conLuz;
+  }
+
+  /** La caja de la apariencia, o la de la primera capa si no la hay. Sin ninguna, la de la malla. */
   get caja(): Box3 | null {
     const cual = this.splats.apariencia?.id ?? this.splats.capas[0]?.id;
-    return cual ? this.splats.caja(cual) : null;
+    return cual ? this.splats.caja(cual) : this.cajaMalla;
   }
 
   encuadra(): void {
@@ -771,6 +820,7 @@ export class Visor {
   resalta(fdi: number | null): void {
     this.splats.resalta(fdi);
     this.apariencia.resalta(fdi);
+    this.superficie.resalta(fdi);
   }
 
   /** El centro de una pieza en el marco de la escena, o `null` si nada de lo dibujado la numera. */
@@ -781,8 +831,9 @@ export class Visor {
   /**
    * Picking semántico (§11.3) SOBRE LAS GAUSSIANAS, en coordenadas de cliente.
    *
-   * El spec lo define contra los vértices de `scene.glb`; aquí no hay malla, así que se
-   * resuelve con un pase de selección contra `region_id`. Ver `Splats.piezaEn`.
+   * El spec lo define contra los vértices de `scene.glb`, que no todos los casos traen: aquí se
+   * resuelve con un pase de selección contra `region_id`, también mientras se ve la superficie
+   * con luz. Ver `Splats.piezaEn`.
    */
   piezaEn(clientX: number, clientY: number): number | null {
     const r = this.lienzo.getBoundingClientRect();

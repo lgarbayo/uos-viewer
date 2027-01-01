@@ -15,7 +15,7 @@
  * puesto, no detrás de un botón.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { Visita } from '../../uos/Manifest';
 import { visitasConModelo, visitasDe } from '../../uos/Visitas';
@@ -26,6 +26,7 @@ import {
 import { Pareja } from '../Pareja';
 import { Barra } from './Barra';
 import { CabeceraVisita } from './CabeceraVisita';
+import { ConLuz, estadoDe, type LuzPedida } from './ConLuz';
 import type { Seleccion } from './Ficha';
 import { fecha, ProveedorIdioma, SelectorIdioma, useEleccionIdioma, type Idioma } from './idioma';
 import { InterruptorTema } from './InterruptorTema';
@@ -36,6 +37,7 @@ import { PanelClinico } from './PanelClinico';
 import { PanelContenedor } from './PanelContenedor';
 import { PanelFichaCaso } from './PanelFichaCaso';
 import { Relacion } from './Relacion';
+import { useAltoPublicado } from './useAltoPublicado';
 import { useAviso } from './useAviso';
 import { useTema } from './useTema';
 
@@ -51,6 +53,7 @@ const es = {
   puntos: 'gaussianas como puntos',
   splats: 'gaussianas como splats',
   tamano: (k: string) => `tamaño de splat ×${k}`,
+  deGaussianas: 'esa tecla es de las gaussianas: quita la luz para usarla',
   tituloContenedor: 'Contenedor · assets, registraciones y reparos',
   tituloClinico: (schema: string | null) => schema ? `Clínico · ${schema}` : 'Clínico',
   tituloFicha: 'Ficha del caso',
@@ -64,6 +67,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     puntos: 'Gaussians as points',
     splats: 'Gaussians as splats',
     tamano: (k) => `splat size ×${k}`,
+    deGaussianas: 'that key is for the Gaussians: turn the light off to use it',
     tituloContenedor: 'Container · assets, registrations and issues',
     tituloClinico: (schema) => schema ? `Clinical · ${schema}` : 'Clinical',
     tituloFicha: 'Dental record',
@@ -75,6 +79,7 @@ export function App() {
     [{ clave: 0, contenido: { fase: 'vacio' } }]);
   const [cargados, setCargados] = useState<ReadonlyMap<number, Cargado>>(new Map());
   const [seleccion, setSeleccion] = useState<Seleccion>({ tipo: 'ninguna' });
+  const [luz, setLuz] = useState<LuzPedida | null>(null);
   const [modal, setModal] = useState<{ readonly clave: number; readonly id: IdModal } | null>(null);
   const { aviso, avisa } = useAviso();
   const [tema, ponTema] = useTema();
@@ -88,6 +93,8 @@ export function App() {
   const lados = puestos.map((p) => cargados.get(p.clave) ?? null);
   const listos = lados.filter((l) => l !== null);
   const [a = null, b = null] = lados;
+  const estadoLuz = estadoDe(luz, puestos);
+  const superficies = estadoLuz.fase === 'puesta' ? estadoLuz.superficies : null;
 
   /** Una o dos visitas, en lugar de lo que hubiera. */
   const abre = useCallback(async (ficheros: readonly File[]) => {
@@ -143,6 +150,18 @@ export function App() {
     else if (una) listos[0]?.visor.escena.aplicaVista(una.camera);
   }
 
+  /** Pone o quita la luz en todos los lados a la vez: dos visitas dibujadas distinto parecen un cambio. */
+  function pulsaLuz(): void {
+    if (estadoLuz.fase !== 'quitada') { setLuz(null); return; }
+    const esta: LuzPedida = { de: puestos };
+    setLuz(esta);
+    // Si entre medias se quitó o cambió lo que hay puesto, la respuesta ya no es de nadie.
+    const responde = (r: Partial<LuzPedida>): void => setLuz((l) => (l === esta ? { ...esta, ...r } : l));
+    void Promise.all([...cargados].map(async ([clave, { visor }]) => [clave, await visor.luzLista()] as const))
+      .then((todas) => responde({ superficies: new Map(todas) }),
+        (e: unknown) => responde({ fallo: e instanceof Error ? e.message : String(e) }));
+  }
+
   // Arrastrar un `.uos`, o dos, a cualquier parte de la ventana.
   useEffect(() => {
     const encima = (e: DragEvent): void => e.preventDefault();
@@ -178,6 +197,7 @@ export function App() {
       const [visor] = visores;
       if (!visor) return;
       const escala = (k: number): void => {
+        if (superficies) { avisa(t.deGaussianas); return; }
         for (const v of visores) v.apariencia.escala(k);
         avisa(t.tamano(visor.apariencia.escala(0).toFixed(2)));
       };
@@ -190,6 +210,7 @@ export function App() {
           break;
         }
         case 'KeyP': {
+          if (superficies) { avisa(t.deGaussianas); break; }
           const nube = !visor.apariencia.esNube;
           for (const v of visores) v.apariencia.nube(nube);
           avisa(nube ? t.puntos : t.splats);
@@ -212,7 +233,7 @@ export function App() {
     };
     addEventListener('keydown', tecla);
     return () => removeEventListener('keydown', tecla);
-  }, [cargados, modal, avisa, t]);
+  }, [cargados, modal, avisa, t, superficies]);
 
   function pulsaPieza(fdi: number): void {
     // Volver a pulsar la misma casilla devuelve la arcada entera.
@@ -247,6 +268,7 @@ export function App() {
     );
   }
 
+  const casos = lados.map((l) => l?.caso ?? null);
   /** Con una sola visita a la vista va con las vistas guardadas, y no encima del modelo. */
   const unica = dos ? null : cabecera(puestos[0]!);
   const contenedores = new Set(puestos.flatMap(({ contenido: c }) => (c.fase === 'abierto' ? [c.uos] : [])));
@@ -265,27 +287,29 @@ export function App() {
         </>} />
 
       <main id="lados" className={dos ? 'dos' : ''}>
-        {(dos || vistas.length > 0 || unica) && (
-          <div className="comun">
+        {(dos || listos.length > 0 || unica) && (
+          <Comun>
             <div id="vistas-barra">
               {vistas.map((v) => (
                 <button key={(v.a ?? v.b)!.id} onClick={() => ponVista(v)}>{v.label}</button>
               ))}
             </div>
+            <ConLuz casos={casos} estado={estadoLuz} alPulsar={pulsaLuz} />
             {a && b && <Relacion a={a.caso} b={b.caso} union={unidos} conVista={vistas.length > 0} />}
             {unica}
-          </div>
+          </Comun>
         )}
         {puestos.map((p) => (
           <Lado key={p.clave} clave={p.clave} contenido={p.contenido} dos={dos} tema={tema}
-            seleccion={seleccion} alCargar={alCargar} alElegir={setSeleccion} alAbrirModal={alAbrirModal}>
+            seleccion={seleccion} superficie={superficies?.get(p.clave) ?? null}
+            alCargar={alCargar} alElegir={setSeleccion} alAbrirModal={alAbrirModal}>
             {dos && cabecera(p)}
           </Lado>
         ))}
       </main>
 
       {listos.length > 0 && (
-        <Odontograma casos={lados.map((l) => l?.caso ?? null)} alPulsar={pulsaPieza}
+        <Odontograma casos={casos} alPulsar={pulsaPieza}
           seleccionada={seleccion.tipo === 'pieza' ? seleccion.fdi : null} />
       )}
 
@@ -311,6 +335,13 @@ export function App() {
       <div id="aviso" className={aviso.visible ? 'visible' : ''}>{aviso.texto}</div>
     </ProveedorIdioma>
   );
+}
+
+/** Lo que vale para todo lo que se ve. Publica su alto porque la ficha de la pieza va justo debajo. */
+function Comun({ children }: { children: ReactNode }) {
+  const raiz = useRef<HTMLDivElement>(null);
+  useAltoPublicado(raiz, '--alto-comun');
+  return <div className="comun" ref={raiz}>{children}</div>;
 }
 
 /**

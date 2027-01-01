@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNo
 
 import { abreCaso, type Caso } from '../Caso';
 import type { Contenido } from '../Comparacion';
+import type { InfoSuperficie } from '../Superficie';
 import { VisorLiberado, type Visor } from '../Visor';
 import { Ficha, type Seleccion } from './Ficha';
 import { useIdioma, type Idioma } from './idioma';
@@ -56,6 +57,8 @@ interface Props {
   readonly dos: boolean;
   readonly tema: Tema;
   readonly seleccion: Seleccion;
+  /** La superficie del escaneo si se ve con luz. `null`: se ven las gaussianas. */
+  readonly superficie: InfoSuperficie | null;
   /** Lo que se ve en este lado, o `null` mientras no se vea nada. */
   readonly alCargar: (clave: number, c: Cargado | null) => void;
   readonly alElegir: (s: Seleccion) => void;
@@ -65,7 +68,7 @@ interface Props {
 }
 
 export function Lado({
-  clave, contenido, dos, tema, seleccion, alCargar, alElegir, alAbrirModal, children,
+  clave, contenido, dos, tema, seleccion, superficie, alCargar, alElegir, alAbrirModal, children,
 }: Props) {
   const t = TEXTOS[useIdioma()];
   const montaje = useRef<HTMLDivElement>(null);
@@ -122,6 +125,9 @@ export function Lado({
   // Enciende la pieza y apaga el resto. Sin ninguna, vuelven todas.
   useEffect(() => { if (caso) visor?.resalta(fdi); }, [visor, caso, fdi]);
 
+  const conLuz = superficie !== null;
+  useEffect(() => { if (caso) visor?.ponLuz(conLuz); }, [visor, caso, conLuz]);
+
   /**
    * Picking semántico (§11.3) sobre las gaussianas, contra `region_id`. Va en el envoltorio
    * del lienzo y no en el lienzo: el lienzo lo crea el `Visor` y cambia con cada montaje.
@@ -171,7 +177,7 @@ export function Lado({
         )}
       </header>
       {caso && (!dos || conProcedencia) && (
-        <Procedencia caso={caso} huesoVisible={huesoVisible} alCambiarHueso={(si) => {
+        <Procedencia caso={caso} superficie={superficie} huesoVisible={huesoVisible} alCambiarHueso={(si) => {
           visor?.enciendeHueso(si);
           setHuesoVisible(si);
         }} enciaVisible={enciaVisible} alCambiarEncia={setEnciaVisible}

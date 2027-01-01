@@ -27,7 +27,7 @@ import type { CampoPly } from '../uos/Ply';
 import { campoDesdeSplats } from '../uos/SplatsKhr';
 import type { UosLoader } from '../uos/UosLoader';
 import { escribeZip } from '../uos/Zip';
-import { apagaSinDeclarar, colorDesdeGaussianas, rellenaHuecos } from '../uos/ColorMalla';
+import { calculaColor } from '../uos/ColorMalla';
 import type { Peticion, Respuesta } from '../uos/ColorMalla';
 
 /** Lo que se devuelve para enseñar y para guardar. */
@@ -344,93 +344,18 @@ export async function regenera(
   calcula ??= (p, progreso) => enWorker(p, progreso, señal);
   avisa({ fase: 'leyendo' });
   const { escena, malla } = await buscaEscaneo(uos);
-  // Los índices de todas las primitivas, seguidos, y el FDI llevado a cada vértice.
-  const total = malla.primitivas.reduce((n, p) => n + p.indices.length, 0);
-  const indices = new Uint32Array(total);
-  const fdiVertice = new Int16Array(malla.posiciones.length / 3);
-  let o = 0;
-  for (const p of malla.primitivas) {
-    indices.set(p.indices, o);
-    o += p.indices.length;
-    if (p.fdi === null) continue;
-    for (const i of p.indices) fdiVertice[i] = p.fdi;
-  }
-
+  const { indices, fdiVertice } = juntaPrimitivas(malla);
   const etiquetas = await leeEtiquetas(uos, escena, fdiVertice.length, malla.posiciones);
   if (etiquetas) fdiVertice.set(etiquetas.labels);
 
-  // ⚠️ **El color sale de la MISMA escena, no de un `.ply` aparte.** La capa de apariencia
-  // viaja dentro de `scene.glb` como primitiva `KHR_gaussian_splatting`; buscarla como
-  // asset suelto era lo que hacía falta cuando el contenedor la llevaba dos veces. Para
-  // contenedores antiguos —los que sí traen el `.ply`— se cae a él más abajo.
-  let fuenteColor = escena;
-  let splatsColor = malla.splats;
-  if (!splatsColor) {
-    for (const a of uos.de('mesh_gs_scene')) {
-      if (a.external || a.media_type !== 'model/gltf-binary' || a.id === escena.id) continue;
-      const separado = leeGlb(await uos.bytes(a), true);
-      if (separado.splats) { splatsColor = separado.splats; fuenteColor = a; break; }
-    }
-  }
-  let campo: CampoPly | null = splatsColor ? campoDesdeSplats(splatsColor) : null;
-  if (!campo) {
-    const apar = await primeraApariencia(uos);
-    if (!apar) {
-      throw new Error(
-        'este contenedor no lleva capa de apariencia —ni primitiva ' +
-          '`KHR_gaussian_splatting` en la escena, ni `.ply` con perfil ' +
-          `\`${PERFIL_APARIENCIA}\`—: sin color por gaussiana la malla saldría entera en ` +
-          'gris, que no es color de nadie.',
-      );
-    }
-    fuenteColor = apar;
-    const crudo = leePly(await uos.bytes(apar));
-    const esquema = (await uos.sidecar<DescriptorGS>(apar)) ?? {};
-    campo = { n: crudo.n, columnas: enLineal(crudo.columnas, esquema), comentarios: {} };
-  } else {
-    // La primitiva ya llega en convención INRIA: `campoDesdeSplats` deshace las unidades
-    // de la extensión. Aquí hay que volver a lineal, que es lo que come el cálculo.
-    campo = {
-      n: campo.n,
-      columnas: enLineal(campo.columnas, {
-        columns: [
-          { name: 'opacity', unit: 'logit' },
-          { name: 'scale_0', unit: 'log(mm)' },
-          { name: 'scale_1', unit: 'log(mm)' },
-          { name: 'scale_2', unit: 'log(mm)' },
-        ],
-      }),
-      comentarios: {},
-    };
-  }
-  const col = campo.columnas;
-  const falta = ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2', 'opacity', 'scale_0']
-    .filter((n) => !col[n]);
-  if (falta.length) {
+  const color = await gaussianasDeColor(uos, escena, malla);
+  if (!color) {
     throw new Error(
-      `a la capa de apariencia le faltan columnas (${falta.join(', ')}): no se puede ` +
-        'calcular el color sin ellas.',
+      'este contenedor no lleva capa de apariencia —ni primitiva ' +
+        '`KHR_gaussian_splatting` en la escena, ni `.ply` con perfil ' +
+        `\`${PERFIL_APARIENCIA}\`—: sin color por gaussiana la malla saldría entera en ` +
+        'gris, que no es color de nadie.',
     );
-  }
-
-  const ng = col['x']!.length;
-  const centros = new Float32Array(ng * 3);
-  const fdc = new Float32Array(ng * 3);
-  const sigma = new Float32Array(ng);
-  // Sigma media de los tres ejes, como hace el emisor: el soporte de un splat elíptico
-  // resumido en un número, que es lo que necesita la prueba de cobertura.
-  const s0 = col['scale_0']!, s1 = col['scale_1'] ?? s0, s2 = col['scale_2'] ?? s0;
-  for (let i = 0; i < ng; i++) {
-    centros[i * 3] = col['x']![i]!;
-    centros[i * 3 + 1] = col['y']![i]!;
-    centros[i * 3 + 2] = col['z']![i]!;
-    fdc[i * 3] = col['f_dc_0']![i]!;
-    fdc[i * 3 + 1] = col['f_dc_1']![i]!;
-    fdc[i * 3 + 2] = col['f_dc_2']![i]!;
-    sigma[i] = splatsColor
-      ? Math.fround(Math.fround(Math.fround(splatsColor.escala[i * 3]! + splatsColor.escala[i * 3 + 1]!)
-          + splatsColor.escala[i * 3 + 2]!) / 3)
-      : (s0[i]! + s1[i]! + s2[i]!) / 3;
   }
 
   // ⚠️ **Qué piezas tienen color DECLARADO, no cuáles el campo sabe pintar.** El campo
@@ -439,8 +364,7 @@ export async function regenera(
 
   avisa({ fase: 'mezclando', vertices: malla.posiciones.length / 3 });
   const peticion: Peticion = {
-    posiciones: malla.posiciones, indices, fdiVertice, colorFloat32: splatsColor !== null,
-    centros, fdc, opacidad: splatsColor?.opacidad ?? col['opacity']!, sigma, conColor,
+    posiciones: malla.posiciones, indices, fdiVertice, conColor, ...color.gaussianas,
   };
   const res = await calcula(peticion, (frac) =>
     avisa({ fase: 'color', fraccion: frac }));
@@ -463,11 +387,11 @@ export async function regenera(
       etiquetas_asset: etiquetas?.asset.id ?? null,
       etiquetas_sha256: etiquetas?.asset.sha256 ?? null,
       etiquetas_origin: 'inferred',
-      color_asset: fuenteColor.id,
-      color_sha256: fuenteColor.sha256,
-      color_origin: fuenteColor.regulatory.layer === 3 ? 'inferred' : 'declared',
+      color_asset: color.asset.id,
+      color_sha256: color.asset.sha256,
+      color_origin: color.asset.regulatory.layer === 3 ? 'inferred' : 'declared',
       clinical_validation: 'not_established',
-      color: splatsColor
+      color: color.gaussianas.colorFloat32
         ? 'primitiva KHR_gaussian_splatting del asset de color declarado'
         : `capa \`.ply\` con perfil ${PERFIL_APARIENCIA}`,
     },
@@ -526,6 +450,103 @@ async function buscaEscaneo(uos: UosLoader): Promise<{ escena: Asset; malla: Mal
   );
 }
 
+/** Los índices de todas las primitivas, seguidos, y el FDI que declaren llevado a cada vértice. */
+export function juntaPrimitivas(malla: MallaGlb): { indices: Uint32Array; fdiVertice: Int16Array } {
+  const total = malla.primitivas.reduce((n, p) => n + p.indices.length, 0);
+  const indices = new Uint32Array(total);
+  const fdiVertice = new Int16Array(malla.posiciones.length / 3);
+  let o = 0;
+  for (const p of malla.primitivas) {
+    indices.set(p.indices, o);
+    o += p.indices.length;
+    if (p.fdi === null) continue;
+    for (const i of p.indices) fdiVertice[i] = p.fdi;
+  }
+  return { indices, fdiVertice };
+}
+
+/** Las gaussianas con las que se colorea una malla, y de qué asset salen. */
+export interface FuenteDeColor {
+  readonly asset: Asset;
+  /** La pieza de cada una, si la lleva ella misma: un contenedor antiguo. Ahora van en su `derived_seg`. */
+  readonly fdi: Float32Array | null;
+  readonly gaussianas: Pick<Peticion, 'centros' | 'fdc' | 'sigma' | 'opacidad' | 'colorFloat32' | 'ao'>;
+}
+
+/** Las gaussianas de color del contenedor, o `null` si no lleva apariencia. */
+export async function gaussianasDeColor(
+  uos: UosLoader, escena: Asset, malla: MallaGlb,
+): Promise<FuenteDeColor | null> {
+  // ⚠️ **El color sale de la MISMA escena, no de un `.ply` aparte.** La capa de apariencia
+  // viaja dentro de `scene.glb` como primitiva `KHR_gaussian_splatting`; buscarla como
+  // asset suelto era lo que hacía falta cuando el contenedor la llevaba dos veces. Para
+  // contenedores antiguos —los que sí traen el `.ply`— se cae a él más abajo.
+  let asset = escena;
+  let splatsColor = malla.splats;
+  if (!splatsColor) {
+    for (const a of uos.de('mesh_gs_scene')) {
+      if (a.external || a.media_type !== 'model/gltf-binary' || a.id === escena.id) continue;
+      const separado = leeGlb(await uos.bytes(a), true);
+      if (separado.splats) { splatsColor = separado.splats; asset = a; break; }
+    }
+  }
+  let campo: CampoPly | null = splatsColor ? campoDesdeSplats(splatsColor) : null;
+  if (!campo) {
+    const apar = await primeraApariencia(uos);
+    if (!apar) return null;
+    asset = apar;
+    const crudo = leePly(await uos.bytes(apar));
+    const esquema = (await uos.sidecar<DescriptorGS>(apar)) ?? {};
+    campo = { n: crudo.n, columnas: enLineal(crudo.columnas, esquema), comentarios: {} };
+  } else {
+    // La primitiva ya llega en convención INRIA: `campoDesdeSplats` deshace las unidades
+    // de la extensión. Aquí hay que volver a lineal, que es lo que come el cálculo.
+    campo = {
+      n: campo.n,
+      columnas: enLineal(campo.columnas, {
+        columns: [
+          { name: 'opacity', unit: 'logit' },
+          { name: 'scale_0', unit: 'log(mm)' },
+          { name: 'scale_1', unit: 'log(mm)' },
+          { name: 'scale_2', unit: 'log(mm)' },
+        ],
+      }),
+      comentarios: {},
+    };
+  }
+  const col = campo.columnas;
+  const falta = ['x', 'y', 'z', 'f_dc_0', 'f_dc_1', 'f_dc_2', 'opacity', 'scale_0']
+    .filter((n) => !col[n]);
+  if (falta.length) {
+    throw new Error(
+      `a la capa de apariencia le faltan columnas (${falta.join(', ')}): no se puede ` +
+        'calcular el color sin ellas.',
+    );
+  }
+
+  const ng = col['x']!.length;
+  const centros = new Float32Array(ng * 3);
+  const fdc = new Float32Array(ng * 3);
+  const sigma = new Float32Array(ng);
+  // Sigma media de los tres ejes, como hace el emisor: el soporte de un splat elíptico
+  // resumido en un número, que es lo que necesita la prueba de cobertura.
+  const s0 = col['scale_0']!, s1 = col['scale_1'] ?? s0, s2 = col['scale_2'] ?? s0;
+  for (let i = 0; i < ng; i++) {
+    centros[i * 3] = col['x']![i]!;
+    centros[i * 3 + 1] = col['y']![i]!;
+    centros[i * 3 + 2] = col['z']![i]!;
+    fdc[i * 3] = col['f_dc_0']![i]!;
+    fdc[i * 3 + 1] = col['f_dc_1']![i]!;
+    fdc[i * 3 + 2] = col['f_dc_2']![i]!;
+    sigma[i] = splatsColor
+      ? Math.fround(Math.fround(Math.fround(splatsColor.escala[i * 3]! + splatsColor.escala[i * 3 + 1]!)
+          + splatsColor.escala[i * 3 + 2]!) / 3)
+      : (s0[i]! + s1[i]! + s2[i]!) / 3;
+  }
+  return { asset, fdi: col['region_id'] ?? null, gaussianas: { centros, fdc, sigma, colorFloat32: splatsColor !== null,
+    opacidad: splatsColor?.opacidad ?? col['opacity']!, ao: col['ao'] } };
+}
+
 /**
  * Los códigos FDI que la capa clínica declara con color medido.
  *
@@ -556,12 +577,7 @@ async function piezasConColor(uos: UosLoader): Promise<number[]> {
 export async function calculaAqui(
   p: Peticion, progreso: (frac: number) => void,
 ): Promise<Respuesta> {
-  const { rgb, medido } = colorDesdeGaussianas(p, progreso);
-  apagaSinDeclarar(p.fdiVertice, rgb, medido, p.conColor);
-  const rellenados = rellenaHuecos(p.indices, p.fdiVertice, rgb, medido);
-  let medidos = 0;
-  for (let i = 0; i < medido.length; i++) medidos += medido[i]!;
-  return { rgb, medido, medidos, rellenados };
+  return calculaColor(p, progreso);
 }
 
 /** La capa cuyo sidecar declara el perfil de apariencia. La autoridad es el sidecar. */
@@ -581,7 +597,7 @@ async function primeraApariencia(uos: UosLoader): Promise<Asset | null> {
  * y en el hilo principal la página se queda congelada varios segundos — sin poder ni
  * dibujar la barra de progreso que diría que sigue viva.
  */
-function enWorker(
+export function enWorker(
   p: Peticion, progreso: (frac: number) => void, señal?: AbortSignal,
 ): Promise<Respuesta> {
   return new Promise((cumple, falla) => {
