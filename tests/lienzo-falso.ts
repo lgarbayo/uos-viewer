@@ -11,6 +11,7 @@ export class RendererFalso {
   setSize(): void {}
   setClearColor(): void {}
   render(): void {}
+  compile(): void {}
   dispose(): void {}
   forceContextLoss(): void {}
 }
@@ -23,6 +24,7 @@ export function lienzoFalso(): HTMLCanvasElement {
     style: {} as CSSStyleDeclaration,
     addEventListener(): void {},
     removeEventListener(): void {},
+    remove(): void {},
     getRootNode(): unknown {
       return el;
     },

@@ -29,6 +29,7 @@
  */
 
 import { DropInViewer, SceneFormat, SceneRevealMode } from '@mkkellogg/gaussian-splats-3d';
+import type { Camera, WebGLRenderer } from 'three';
 
 import { aplicaOclusion, partePorColumna } from '../uos/Ply';
 import { fundePly } from './FundePly';
@@ -360,6 +361,16 @@ export class Apariencia {
     const nueva = Math.max(0.05, Math.min(3, m.getSplatScale() + k));
     m.setSplatScale(nueva);
     return nueva;
+  }
+
+  /**
+   * Deja las gaussianas ordenadas para la cámara de ahora sin dibujarlas.
+   *
+   * La biblioteca sólo ordena al dibujar el grupo. Mientras está oculto hay que pedírselo: si no, al
+   * volver a enseñarlo saldrían un instante con el orden de donde estaba la cámara antes.
+   */
+  ordena(renderer: WebGLRenderer, camara: Camera): void {
+    this.visor?.viewer.update(renderer, camara);
   }
 
   enciende(id: string, visible: boolean): void {

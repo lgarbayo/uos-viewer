@@ -1,19 +1,12 @@
 /**
  * La CAMARA de la escena: proyeccion, orbita y encuadre. Nada mas.
  *
- * ⚠️ **Aqui ya no hay malla, y es una decision del formato, no una simplificacion.** El
- * spec describe cuatro pasos que empiezan por geometria opaca, y este visor los hacia asi:
- * `scene.glb` primero, gaussianas encima. Pero el contenedor de este proyecto lleva
- * **solo el campo gaussiano y el manifiesto** — el escaneo original y la malla convertida
- * viajan fuera, como assets externos nombrados por su sha256. Ensenar una malla que el
- * `.uos` no lleva era ensenar otra cosa distinta del modelo.
+ * ⚠️ **Lo que se abre son las gaussianas, no la malla.** El spec describe cuatro pasos que
+ * empiezan por geometria opaca; aqui el modelo es el campo gaussiano, y la malla de
+ * `scene.glb`, si viaja, solo se ve cuando alguien la pide. Ver `Superficie`.
  *
- * La consecuencia esta asumida: un `.uos` que traiga `scene.glb` se abre igual, pero se ve
- * lo que traiga en gaussianas y no su malla.
- *
- * ⚠️ **Y la seleccion de piezas se mudo con ella.** Vivia aqui como un raycast contra los
- * triangulos; ahora vive en `Splats` como un pase de seleccion sobre las propias
- * gaussianas, contra la columna `region_id`. Ver `Splats.piezaEn`.
+ * ⚠️ **Y la seleccion de piezas tampoco es contra sus triangulos.** Vive en `Splats`, como un
+ * pase sobre las propias gaussianas contra la columna `region_id`. Ver `Splats.piezaEn`.
  */
 
 import {
@@ -149,11 +142,9 @@ export class Escena {
     this.perspectiva = new PerspectiveCamera(FOV_GRADOS, 1, 0.1, 5000);
     this.ortografica = new OrthographicCamera(-1, 1, 1, -1, 0.1, 5000);
     this.activa = this.perspectiva;
-    // ⚠️ **Aqui ya no hay luces, y no es un descuido.** Habia tres —ambiente, hemisferio
-    // y dos direccionales pegadas a la camara— y existian para la malla, que se sombreaba
-    // con un `MeshStandardMaterial`. Sin malla no queda nada que iluminar: los splats
-    // llevan su propio color y su propia opacidad, y un `ShaderMaterial` no lee luces.
-    // Dejarlas seria pagar su coste cada fotograma para no cambiar un pixel.
+    // ⚠️ **Aqui no hay luces, y no es un descuido.** Los splats llevan su propio color y su
+    // propia opacidad, y la superficie del escaneo lee la suya de una tabla (ver `Luz`): un
+    // `ShaderMaterial` no lee las de la escena. Ponerlas no cambiaria un pixel.
 
     // ⚠️ La orbita gira alrededor de `camera.up`, y ese vector lo pone cada VISTA: las del
     // `.uos` traen el eje superior medido de las etiquetas FDI. Sin esto se orbitaria

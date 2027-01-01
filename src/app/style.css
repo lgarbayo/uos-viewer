@@ -223,15 +223,28 @@ code { color: var(--acento); }
  * el plano, vestibular para ver el borde. Estaban detras de un modal y eso obligaba a
  * abrir y cerrar una ventana entre cada dos miradas.
  */
-.comun { position: fixed; z-index: 20; top: 4.6rem; left: .9rem; max-width: min(38rem, 55vw);
+.comun { position: fixed; z-index: 20; top: 4.6rem; left: .9rem; max-width: min(41rem, 55vw);
   display: grid; justify-items: start; gap: .4rem; }
 #vistas-barra { display: flex; gap: .3rem; flex-wrap: wrap; }
-#vistas-barra button { font: inherit; font-size: .95rem; letter-spacing: .04em;
+#vistas-barra button, .luz button { font: inherit; font-size: .95rem; letter-spacing: .04em;
   padding: .45rem .8rem; cursor: pointer; color: var(--texto);
   background: color-mix(in srgb, var(--panel) 90%, transparent);
   border: 1px solid var(--linea-viva); border-radius: 4px; backdrop-filter: blur(8px);
   transition: border-color .12s, color .12s; }
-#vistas-barra button:hover { color: var(--acento); border-color: var(--acento); }
+#vistas-barra button:hover, .luz button:not([aria-pressed="true"]):hover { color: var(--acento);
+  border-color: var(--acento); }
+
+/* --- el escaneo con luz -------------------------------------------------- */
+/* El boton, y al lado lo que hay que leer mientras esta puesto. */
+.luz { display: flex; align-items: flex-start; gap: .3rem; }
+.luz button { flex: none; }
+.luz button[aria-pressed="true"] { color: var(--negro); background: var(--aviso); border-color: var(--aviso); }
+.luz button[aria-busy="true"] { color: var(--tenue); }
+.luz p { margin: 0; padding: .4rem .7rem; max-width: 27rem; font-size: .87rem; line-height: 1.4;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border: 1px solid var(--linea-viva); border-radius: 4px; backdrop-filter: blur(8px); }
+/* Vacia no ocupa, pero sigue en la pagina: con `display: none` un lector de pantalla no la anunciaria. */
+.luz p:empty { position: absolute; padding: 0; border: 0; }
 
 /* --- odontograma permanente ---------------------------------------------- */
 /*
@@ -268,7 +281,7 @@ code { color: var(--acento); }
  */
 .tarjeta { position: fixed; z-index: 15; left: .9rem; width: 23rem;
   bottom: calc(var(--alto-carta, 7rem) + .8rem);
-  max-height: calc(100vh - var(--alto-carta, 7rem) - 10.6rem);
+  max-height: calc(100vh - var(--alto-carta, 7rem) - var(--alto-comun, 5rem) - 5.8rem);
   overflow-y: auto; overscroll-behavior: contain; }
 /* Y cuando de verdad hay mas texto debajo, se ve: una barra fina en vez de un corte seco. */
 .tarjeta::-webkit-scrollbar { width: 6px; }
@@ -365,11 +378,13 @@ code { color: var(--acento); }
  */
 #lados.dos { position: fixed; inset: 3.9rem 0 var(--alto-carta, 7rem); display: grid;
   grid-template: auto auto minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr)); }
-.dos .comun { position: static; grid-column: 1 / -1; max-width: none; display: flex;
+.dos .comun { position: static; grid-column: 1 / -1; max-width: none; display: flex; flex-wrap: wrap;
   align-items: center; gap: .4rem 1.4rem; padding: .5rem .9rem;
   border-bottom: 1px solid var(--linea); background: var(--panel); }
 .dos #vistas-barra { flex: none; max-width: 40%; }
-.relacion { flex: 1; margin: 0; font-size: .9rem; line-height: 1.4; }
+.dos .luz { align-items: center; }
+.dos .luz p { max-width: clamp(21rem, 22vw, 27rem); }
+.relacion { flex: 1 1 18rem; margin: 0; font-size: .9rem; line-height: 1.4; }
 .relacion .aviso { color: var(--aviso); }
 .dos .columna { grid-row: 2 / -1; display: grid; grid-template: subgrid / minmax(0, 1fr); min-width: 0; }
 .dos .columna + .columna { border-left: 1px solid var(--linea-viva); }
@@ -430,6 +445,8 @@ code { color: var(--acento); }
   #lados:not(.dos) #vistas-barra { justify-self: stretch; flex-wrap: nowrap; overflow-x: auto;
     margin: 0 -.9rem; padding: 0 .9rem; scrollbar-width: thin; }
   #lados:not(.dos) #vistas-barra button { flex: none; }
+  #lados:not(.dos) .luz { flex-wrap: wrap; }
+  #lados:not(.dos) .luz p { flex: 1 0 100%; max-width: none; }
 
   /* Las esquinas, en otra. La cuenta baja debajo del nombre si no cabe a su lado. */
   #lados:not(.dos) .cabecera nav { display: flex; gap: .3rem; }

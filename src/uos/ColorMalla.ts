@@ -43,13 +43,31 @@ export interface Peticion {
   readonly sigma: Float32Array;
   /** Los códigos FDI que el contenedor declara CON color medido. Ver `apagaSinDeclarar`. */
   readonly conColor: readonly number[];
+  /** Oclusión ambiental por gaussiana, `[0,1]`. Si viene, la respuesta trae `sombra`. */
+  readonly ao?: Float32Array;
+  /**
+   * Es para dibujar la malla en pantalla, no para un fichero: cada pieza lleva el color que enseñan sus
+   * gaussianas, también las que no lo tienen declarado, y los huecos se rellenan hasta donde llegue la pieza.
+   */
+  readonly paraVer?: {
+    /** El de lo que ni así tenga color, 0-255. */
+    readonly neutro: readonly [number, number, number];
+    /**
+     * La pieza de cada gaussiana, si consta. Con ella, a un vértice sólo lo colorean las de la suya: con
+     * la encía quitada, las de la encía le dejarían al cuello de cada diente un borde rojizo que no tiene.
+     */
+    readonly fdi: Int16Array | Float32Array | null;
+  };
 }
 
 export interface Respuesta {
   readonly rgb: Uint8Array;
+  /** 1 donde el campo llega. Para un fichero, además, sólo en las piezas con color declarado. */
   readonly medido: Uint8Array;
   readonly medidos: number;
   readonly rellenados: number;
+  /** La oclusión de cada vértice, 0-255, mezclada con los mismos pesos que el color. */
+  readonly sombra: Uint8Array | null;
 }
 
 /**
@@ -125,8 +143,12 @@ export function colorDesdeGaussianas(p: Peticion, avisa: (frac: number) => void)
   const tope = ALCANCE_SIGMAS * p99;
   const g = rejilla(p.centros, Math.max(tope, 1e-3));
 
+  const neutro = p.paraVer?.neutro ?? NEUTRO;
+  const fdi = p.paraVer?.fdi ?? null;
+  const numeradas = new Set<number>(fdi ?? []);
   const rgb = new Uint8Array(nv * 3);
   const medido = new Uint8Array(nv);
+  const sombra = p.ao ? new Uint8Array(nv).fill(255) : null;
   // Los `VECINOS_COLOR` mejores de este vértice, como dos arrays paralelos ordenados por
   // distancia. Se reservan una vez y se reutilizan: 112.067 asignaciones serían basura.
   const dMejor = new Float64Array(VECINOS_COLOR);
@@ -137,6 +159,8 @@ export function colorDesdeGaussianas(p: Peticion, avisa: (frac: number) => void)
     if ((v & 8191) === 0) avisa(v / nv);
     const px = p.posiciones[v * 3]!, py = p.posiciones[v * 3 + 1]!, pz = p.posiciones[v * 3 + 2]!;
     let k = 0; // cuántos vecinos hay en la lista
+    // Una pieza que las gaussianas no numeran se ve con las que tenga encima, que es como la pintan ellas.
+    const suya = numeradas.has(p.fdiVertice[v]!) ? p.fdiVertice[v]! : null;
     const cx = Math.min(g.nx - 1, Math.max(0, ((px - g.x0) / g.paso) | 0));
     const cy = Math.min(g.ny - 1, Math.max(0, ((py - g.y0) / g.paso) | 0));
     const cz = Math.min(g.nz - 1, Math.max(0, ((pz - g.z0) / g.paso) | 0));
@@ -149,6 +173,7 @@ export function colorDesdeGaussianas(p: Peticion, avisa: (frac: number) => void)
           const c = (z * g.ny + y) * g.nx + x;
           for (let s = g.cuentas[c]!; s < g.cuentas[c + 1]!; s++) {
             const i = g.orden[s]!;
+            if (suya !== null && fdi![i] !== suya) continue;
             const ex = p.centros[i * 3]! - px;
             const ey = p.centros[i * 3 + 1]! - py;
             const ez = p.centros[i * 3 + 2]! - pz;
@@ -168,10 +193,10 @@ export function colorDesdeGaussianas(p: Peticion, avisa: (frac: number) => void)
       }
     }
     if (k === 0) {
-      rgb[v * 3] = NEUTRO[0]; rgb[v * 3 + 1] = NEUTRO[1]; rgb[v * 3 + 2] = NEUTRO[2];
+      rgb[v * 3] = neutro[0]; rgb[v * 3 + 1] = neutro[1]; rgb[v * 3 + 2] = neutro[2];
       continue;
     }
-    let total = 0, r = 0, vd = 0, b = 0;
+    let total = 0, r = 0, vd = 0, b = 0, ao = 0;
     // ⚠️ **La cobertura la decide el CONJUNTO, no la vecina más próxima.** Preguntar sólo
     // por la más cercana falla en los dos extremos: en una cara lisa esa vecina está a 1,8
     // sigmas y el punto sí está cubierto —eran las manchas grises sobre los incisivos—, y
@@ -189,6 +214,7 @@ export function colorDesdeGaussianas(p: Peticion, avisa: (frac: number) => void)
       r += w * color(p.fdc[i * 3]!);
       vd += w * color(p.fdc[i * 3 + 1]!);
       b += w * color(p.fdc[i * 3 + 2]!);
+      if (p.ao) ao += w * p.ao[i]!;
     }
     if (total > 1e-6 && cubierto) {
       medido[v] = 1;
@@ -200,11 +226,12 @@ export function colorDesdeGaussianas(p: Peticion, avisa: (frac: number) => void)
       rgb[v * 3] = (Math.min(1, Math.max(0, r / total)) * 255) | 0;
       rgb[v * 3 + 1] = (Math.min(1, Math.max(0, vd / total)) * 255) | 0;
       rgb[v * 3 + 2] = (Math.min(1, Math.max(0, b / total)) * 255) | 0;
+      if (sombra) sombra[v] = Math.round(Math.min(1, Math.max(0, ao / total)) * 255);
     } else {
-      rgb[v * 3] = NEUTRO[0]; rgb[v * 3 + 1] = NEUTRO[1]; rgb[v * 3 + 2] = NEUTRO[2];
+      rgb[v * 3] = neutro[0]; rgb[v * 3 + 1] = neutro[1]; rgb[v * 3 + 2] = neutro[2];
     }
   }
-  return { rgb, medido };
+  return { rgb, medido, sombra };
 }
 
 /**
@@ -220,9 +247,13 @@ export function colorDesdeGaussianas(p: Peticion, avisa: (frac: number) => void)
  * color medido —el FDI 17, que ninguna foto ve— se rellenaría desde sus vecinas y saldría
  * con un color que no es de nadie. Con ella, sus vértices no tienen ni un vecino medido de
  * su propio código a ningún número de saltos, así que se quedan en gris, que es lo correcto.
+ *
+ * La `sombra`, si viene, la heredan igual. Donde menos gaussianas llegan es en lo más hondo, y sin esto
+ * ahí saldría un punto de luz.
  */
 export function rellenaHuecos(
   indices: Uint32Array, fdiVertice: Int16Array, rgb: Uint8Array, medido: Uint8Array,
+  saltos = SALTOS_RELLENO, sombra: Uint8Array | null = null,
 ): number {
   const nv = medido.length;
   // Adyacencia por aristas, en formato comprimido: contar, prefijo, llenar.
@@ -245,9 +276,9 @@ export function rellenaHuecos(
   const fuente = Uint8Array.from(medido);
   // Se reutilizan: un vértice tiene seis vecinos de media y reservar tres arrays por
   // vértice serían 336.000 asignaciones que el recolector tendría que barrer.
-  const canal: [number[], number[], number[]] = [[], [], []];
+  const canal: [number[], number[], number[], number[]] = [[], [], [], []];
   let rellenados = 0;
-  for (let salto = 0; salto < SALTOS_RELLENO; salto++) {
+  for (let salto = 0; salto < saltos; salto++) {
     const nuevos: number[] = [];
     for (let v = 0; v < nv; v++) {
       if (fuente[v]) continue;
@@ -256,14 +287,16 @@ export function rellenaHuecos(
       // los que uno o dos pueden ser mucho más oscuros —una fisura, una sombra—. La media
       // arrastra ese valor al hueco; la mediana lo ignora. Con media, este puerto pintaba
       // los huecos de un color que el emisor nunca produce.
-      canal[0].length = 0; canal[1].length = 0; canal[2].length = 0;
+      for (const c of canal) c.length = 0;
       for (let s = grado[v]!; s < grado[v + 1]!; s++) {
         const u = vecinos[s]!;
         if (!fuente[u] || fdiVertice[u] !== fdiVertice[v]) continue;
         canal[0].push(rgb[u * 3]!); canal[1].push(rgb[u * 3 + 1]!); canal[2].push(rgb[u * 3 + 2]!);
+        if (sombra) canal[3].push(sombra[u]!);
       }
       if (!canal[0].length) continue;
       for (let c = 0; c < 3; c++) rgb[v * 3 + c] = mediana(canal[c]!);
+      if (sombra) sombra[v] = mediana(canal[3]);
       nuevos.push(v);
     }
     if (!nuevos.length) break;
@@ -316,4 +349,16 @@ export function apagaSinDeclarar(
     medido[v] = 0;
   }
   return apagados;
+}
+
+/** El color de la malla entero, en el hilo que llame. Lo usan el Worker, Node y los tests. */
+export function calculaColor(p: Peticion, avisa: (frac: number) => void): Respuesta {
+  const { rgb, medido, sombra } = colorDesdeGaussianas(p, avisa);
+  // El orden importa: apagar las piezas sin color declarado ANTES de rellenar, o esos
+  // vértices heredarían color de sus vecinos y volverían a salir como si fueran medidos.
+  if (!p.paraVer) apagaSinDeclarar(p.fdiVertice, rgb, medido, p.conColor);
+  const rellenados = rellenaHuecos(p.indices, p.fdiVertice, rgb, medido, p.paraVer ? Infinity : undefined, sombra);
+  let medidos = 0;
+  for (let i = 0; i < medido.length; i++) medidos += medido[i]!;
+  return { rgb, medido, medidos, rellenados, sombra };
 }

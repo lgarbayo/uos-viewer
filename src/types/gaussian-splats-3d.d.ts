@@ -104,6 +104,8 @@ declare module '@mkkellogg/gaussian-splats-3d' {
     getSplatCount?(): number;
     getSceneCount(): number;
     getSplatScene(sceneIndex: number): SplatScene;
+    /** Ordena para esa cámara y pone al día los uniforms. En drop-in la llama el grupo al dibujarse. */
+    update(renderer: WebGLRenderer, camera: Camera): void;
     readonly splatMesh: SplatMesh | null;
     camera: Camera;
     /**

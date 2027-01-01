@@ -17,9 +17,8 @@
  *   vale 0 porque el escáner no mide atenuación, y leerla así lo haría invisible —o, peor,
  *   inventarle una densidad—;
  * - el RELIEVE, si lo hay, sale de las normales que la malla del escáner declara en
- *   `scene.glb`, con la misma fórmula que el emisor usa para la apariencia. La malla NO se
- *   dibuja: de ella se leen sólo sus normales, y sólo si sus vértices coinciden uno a uno
- *   con estas gaussianas.
+ *   `scene.glb`, con la misma fórmula que el emisor usa para la apariencia. De la malla se
+ *   leen sólo sus normales, y sólo si sus vértices coinciden uno a uno con estas gaussianas.
  */
 
 import { Matrix4, Quaternion, Vector3 } from 'three';
@@ -267,8 +266,8 @@ export function campoDelEscaner(
 /**
  * Las normales (`NORMAL`) de la primitiva de malla de un GLB, en float32, o `null`.
  *
- * Lector mínimo y a propósito aparte del de `src/uos`: sólo hace falta un accessor, y el
- * lector del formato no expone las normales de la malla porque el visor no la dibuja.
+ * Lector mínimo y a propósito aparte del de `src/uos`, que no expone las normales: sólo hacen
+ * falta para dibujar, y es un accessor.
  */
 export function leeNormalesGlb(crudo: Uint8Array): Float32Array | null {
   const v = new DataView(crudo.buffer, crudo.byteOffset, crudo.byteLength);
