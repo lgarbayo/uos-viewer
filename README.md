@@ -675,6 +675,12 @@ papel, qué día y de dónde sale el borde nuevo. El número del diente sigue si
 pone. Si alguien cambió las etiquetas y no ha dicho cuáles, lo avisan todas las tarjetas. Que sean las que
 escribió el modelo, o que no se pueda comprobar, sale sólo en «Contenedor».
 
+**Cada valor del informe lleva pegado de dónde sale** (`ui/DeDondeSale.tsx`). Se abre y lo dice en palabras:
+de qué original, con su id si el manifiesto lo declara y el principio de su huella; quién lo leyó o calculó, y
+si fue con una regla fija o con un modelo; qué es, con su Capa; cuánto se fía el programa de que sea de ese
+diente, que no es cuánto se fía del valor; y de qué día es. Lo que no viene se dice que no consta, y una clave
+que el visor no conozca sale tal cual.
+
 **Los valores clínicos que propuso un modelo van aparte.** Si el contenedor los trae
 (`derived/clinical_NNN.json`, extensión `uos_clinical_inference`), la ficha de la pieza los pinta
 en su propio bloque, con su Capa, el modelo y el documento del que salieron, y nunca dentro de lo

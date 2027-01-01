@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { fichaDe, leeClinico, porPieza } from '../src/uos/Clinico';
+import { leeClinico, porPieza } from '../src/uos/Clinico';
 import { leeEtiquetas } from '../src/uos/Etiquetas';
 import { leeGlb } from '../src/uos/Glb';
 import { canonico } from '../src/uos/Identificadores';
 import { NodeFileReader } from '../src/uos/NodeReader';
 import { UosLoader } from '../src/uos/UosLoader';
+import { pintaFicha } from './pinta-ficha';
 
 /** Schema names as a container that declares `version` would have them read. */
 const en = (version: string) => (ident: string) => canonico(ident, version);
@@ -17,7 +18,7 @@ it('reads old scalars and omitted findings without inventing clinical values', (
   expect(d.teeth[0]?.findings).toEqual([]);
   expect(d.teeth[0]?.n_roots).toBe(1);
   expect(d.teeth[1]?.n_roots).toBeUndefined();
-  expect(fichaDe(11, d.teeth[0], true)).toContain('raíces');
+  expect(pintaFicha(11, d.teeth[0])).toContain('raíces');
 });
 
 it('preserves value provenance, alternatives, and unreviewed selection in v2', () => {
@@ -30,9 +31,9 @@ it('preserves value provenance, alternatives, and unreviewed selection in v2', (
   const p = porPieza(d).get('11');
   expect(p?.n_roots).toBe(2);
   expect(p?.findings).toEqual(['finding']);
-  const html = fichaDe(11, p, true);
-  for (const value of ['alternativa', 'sha256:a', 'sha256:b', 'sha256:c',
-                       'last-observation-unreviewed']) expect(html).toContain(value);
+  const html = pintaFicha(11, p);
+  for (const value of ['raíces · otro valor', 'sha256:a', 'sha256:b', 'sha256:c',
+                       'se enseña el último leído, y nadie lo ha revisado']) expect(html).toContain(value);
   expect(html).not.toContain('[object Object]');
 });
 
@@ -59,7 +60,7 @@ describe.skipIf(!existsSync(current))('local complete case (never included in gi
     const clinical = leeClinico(JSON.parse(new TextDecoder().decode(await uos.bytes(doc))), uos.canonico);
     for (const p of clinical.teeth) {
       expect(Array.isArray(p.findings)).toBe(true);
-      expect(fichaDe(Number(p.fdi), p, true)).not.toContain('[object Object]');
+      expect(pintaFicha(Number(p.fdi), p)).not.toContain('[object Object]');
     }
     const base = uos.porPrioridad.find(a => a.id === 'asset.scene')!;
     const appearance = uos.porPrioridad.find(a => a.id === 'asset.appearance')!;
@@ -93,6 +94,6 @@ it('unwraps colour values while keeping their inferred provenance', () => {
   const d = leeClinico({ schema: 'histora-clinical/2.0', teeth: [{ fdi: '26',
     color: { value: color, derivation: 'inferred', derived_from: ['asset.appearance'] } }] }, en('0.3'));
   expect(d.teeth[0]?.color?.middle).toEqual([51, 2, 3]);
-  expect(fichaDe(26, d.teeth[0], true)).toContain('L* 51.0');
+  expect(pintaFicha(26, d.teeth[0])).toContain('L* 51.0');
   expect(d.teeth[0]?.details?.[0]?.provenance['derivation']).toBe('inferred');
 });

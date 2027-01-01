@@ -53,6 +53,7 @@ describe('el color de cada diente', () => {
     expect(informe).not.toContain('class="tonos"');
     expect(texto(color!)).toMatch(new RegExp('^Capa 3 lo midió un programa, con los números de diente que puso un modelo '
       + '.*cervical L\\* 86\\.0 .* medio L\\* 90\\.0 a\\* 0\\.5 b\\* 13\\.0 .*color inventado: no es el de nadie '
+      + 'de dónde sale .* Qué es calculado por un programa con lo que dijo un modelo · Capa 3 .* '
       + 'modelo etiquetas-sinteticas · sale de asset\\.seg_scene'));
     expect(texto(tarjeta(await caso({ color: 'derived' }), 11, 'en')[1]!))
       .toMatch(/^Layer 3 measured by a program, using the tooth numbers a model gave/);
