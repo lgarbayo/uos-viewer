@@ -1,8 +1,9 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { entreVecinas } from '../src/app/Caso';
+import { entreVecinas, type VistaJSON } from '../src/app/Caso';
 import type { Camara } from '../src/app/Escena';
+import { nombreDeVista } from '../src/app/ui/vistas';
 
 /** El emisor encuadra cada pieza al ras, y tan cerca las gaussianas son manchas. */
 describe('la vista guardada de una pieza', () => {
@@ -24,5 +25,28 @@ describe('la vista guardada de una pieza', () => {
   it('si el emisor ya la guardó más lejos, se queda donde está', () => {
     const lejos: Camara = { ...deCerca, position: [10, -90, 40] };
     expect(hacia(entreVecinas(lejos)).distanceTo(hacia(lejos))).toBeLessThan(1e-9);
+  });
+});
+
+describe('cómo se llama una vista guardada', () => {
+  const nombres = (id: string, label: string, visit = 'v1') =>
+    (['es', 'en'] as const).map((i) => nombreDeVista({ id, label, visit } as VistaJSON, i));
+
+  it('las que escribe el exportador, en el idioma de la interfaz. En español, como las escribe él', () => {
+    expect(nombres('view.oclusal', 'Oclusal')).toEqual(['Oclusal', 'Occlusal']);
+    expect(nombres('view.frontal', 'Frontal')).toEqual(['Frontal', 'Frontal']);
+    expect(nombres('view.vestibular_derecha', 'Vestibular derecha')).toEqual(['Vestibular derecha', 'Right buccal']);
+    expect(nombres('view.vestibular_izquierda', 'Vestibular izquierda')).toEqual(['Vestibular izquierda', 'Left buccal']);
+    expect(nombres('view.pieza_24', 'Pieza 24')).toEqual(['Pieza 24', 'Tooth 24']);
+  });
+
+  it('las de la segunda visita también: su id lleva detrás el de ella', () => {
+    expect(nombres('view.vestibular_derecha_v2', 'Vestibular derecha', 'v2')).toEqual(['Vestibular derecha', 'Right buccal']);
+    expect(nombres('view.pieza_24_v2', 'Pieza 24', 'v2')).toEqual(['Pieza 24', 'Tooth 24']);
+  });
+
+  it.each(['view.frontal_cerca', 'view.oclusal_v2', 'view.pieza_2', 'view.pieza_240', 'view.constructor', 'view.pieza',
+    'view.implante', 'oclusal', undefined])('cualquier otra, con su etiqueta: %s', (id) => {
+    expect(nombres(id as string, 'Lo que puso quien la guardó')).toEqual(Array(2).fill('Lo que puso quien la guardó'));
   });
 });

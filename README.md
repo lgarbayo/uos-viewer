@@ -133,7 +133,9 @@ aplica antes de la primera pintura.
   el patrón): cada una declara su `es` y su `en`, y el compilador obliga a que tengan las
   mismas claves.
 - **Se traduce la interfaz, no los datos.** Ids, métodos, hallazgos del informe y notas del
-  emisor salen tal como los trae el contenedor.
+  emisor salen tal como los trae el contenedor. Las vistas guardadas sí tienen nombre en los dos
+  idiomas si su id es de los que fija el formato (`view.oclusal`, `view.pieza_24`…), porque dice qué
+  enseñan. Las demás salen con su etiqueta.
 - **Los reparos y errores del lector salen en español** en los dos idiomas: los escribe
   `src/uos`, que no se toca. Van marcados con `lang="es"`.
 

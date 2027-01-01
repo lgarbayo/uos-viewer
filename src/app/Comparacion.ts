@@ -81,7 +81,6 @@ export function union(a: Caso, b: Caso): Colocacion | null {
 
 /** La misma vista en los dos lados. */
 export interface VistaDoble {
-  readonly label: string;
   readonly a: VistaJSON | null;
   readonly b: VistaJSON | null;
 }
@@ -97,15 +96,14 @@ export function vistasDobles(a: Caso, b: Caso, unidos: boolean): VistaDoble[] {
   const nombre = (v: VistaJSON): string => v.label.trim().toLowerCase();
   const pareja = (v: VistaJSON): VistaJSON | null => b.generales.find((w) => w.id === v.id)
     ?? b.generales.find((w) => nombre(w) === nombre(v)) ?? null;
-  const dobles: VistaDoble[] = a.generales.map((v) => ({ label: v.label, a: v, b: pareja(v) }));
+  const dobles: VistaDoble[] = a.generales.map((v) => ({ a: v, b: pareja(v) }));
   if (!unidos) return dobles.filter((v) => v.b);
   const yaEstan = new Set(dobles.map((v) => v.b));
-  return [...dobles, ...b.generales.filter((v) => !yaEstan.has(v))
-    .map((v) => ({ label: v.label, a: null, b: v }))];
+  return [...dobles, ...b.generales.filter((v) => !yaEstan.has(v)).map((v) => ({ a: null, b: v }))];
 }
 
 /** Lo mismo con la vista de una pieza. `null` si no se puede poner en los dos lados. */
 export function vistaDoblePieza(a: Caso, b: Caso, unidos: boolean, fdi: number): VistaDoble | null {
   const va = a.vistaDePieza.get(fdi) ?? null, vb = b.vistaDePieza.get(fdi) ?? null;
-  return (unidos ? va || vb : va && vb) ? { label: '', a: va, b: vb } : null;
+  return (unidos ? va || vb : va && vb) ? { a: va, b: vb } : null;
 }
