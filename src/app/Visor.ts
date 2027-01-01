@@ -796,6 +796,7 @@ export class Visor {
 
   /** Enciende o apaga la encía: las gaussianas de código 0 y los vértices de código 0. */
   enciendeEncia(si: boolean): void {
+    this.splats.encia = si;
     this.apariencia.enciendeEncia(si);
     this.superficie.enciendeEncia(si);
   }

@@ -491,6 +491,10 @@ a la corona, si se ve también la raíz la cámara sube o baja hasta el centro d
 rasterizador no da: la caja de encuadre y el pase de selección contra `region_id`. El
 rasterizador reordena las gaussianas por dentro, así que un índice suyo no es el nuestro.
 
+En ese pase contestan también las raíces que se ven: pulsar una elige su diente. Cuentan detrás de todas
+las coronas, que es como se ven, menos la del diente elegido, que va en su sitio. La encía, si está quitada,
+no cuenta: el clic la atraviesa.
+
 ### El paso de densidad es ADITIVO, y no es un atajo
 
 El 3DGS de facto pinta apariencia —color con armónicos esféricos, opacidad aprendida— y su

@@ -12,7 +12,7 @@
  * profundidad y no mezcla, que es la condicion de la que depende.
  */
 
-import { Color, Object3D, PerspectiveCamera, Scene } from 'three';
+import { Color, Object3D, PerspectiveCamera, Scene, type Points, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 
 import { Splats, TOPE_PRIMITIVAS } from '../src/app/Splats';
@@ -140,4 +140,41 @@ it('keeps appearance RGB out of the ID pass and restores scene state on failure'
   expect(() => splats.piezaEn(renderer as never, camera, 0, 0, 100, 100)).toThrow('render failed');
   expect(appearance.visible).toBe(true);
   expect(camera.view?.enabled).toBe(false);
+});
+
+it('un clic también encuentra las raíces que se ven, detrás de las coronas, y atraviesa la encía oculta', () => {
+  const scene = new Scene(), splats = new Splats(scene);
+  splats.añadeApariencia('ap', 'coronas', campo(50), { soloSeleccion: true });
+  const uno = Float32Array.of(1, 1);
+  const raices = { n: 2, comentarios: {}, columnas: { x: uno, y: uno, z: uno, density: uno, scale_0: uno } };
+  splats.añade('raices', 'raíces', raices, [1, 1, 1], { piezas: [12, 13] });
+  splats.añade('hueso', 'hueso', raices, [1, 1, 1]);
+  splats.enciende('hueso', true);
+  /** De qué código a qué código contesta cada capa que entra en el pase. */
+  const pase = (): unknown[] => {
+    let suyo: unknown[] = [];
+    const renderer = { getRenderTarget: () => null, getClearColor: (c: Color) => c, getClearAlpha: () => 1, setRenderTarget() {},
+      setClearColor() {}, clear() {}, readRenderTargetPixels(...[, , , , , pixel]: [unknown, number, number, number, number, Uint8Array]) { pixel[0] = 13; },
+      render() {
+        suyo = scene.children.filter((x) => x.visible).map((x) => {
+          const m = (x as Points).material as ShaderMaterial;
+          expect(m.defines).toHaveProperty('SELECCION');
+          return [...m.uniforms['visibles']!.value.toArray(), m.uniforms['resaltada']!.value, m.uniforms['umbral']!.value];
+        });
+      } };
+    expect(splats.piezaEn(renderer as never, new PerspectiveCamera(), 0, 0, 100, 100)).toBe(13);
+    return suyo;
+  };
+  expect(pase()).toEqual([[0, 255, -1, 0.05]]);
+  splats.encia = false;
+  splats.enciende('raices', true);
+  splats.resalta(12);
+  // La elegida también contesta, aunque su capa no la dibuje.
+  expect(pase()).toEqual([[1, 255, 12, 0.05], [1, 255, 12, 0]]);
+  splats.enciende('raices', false);
+  expect(pase()).toEqual([[1, 255, 12, 0.05], [12, 12, 12, 0]]);
+  splats.resalta(null);
+  expect(pase()).toEqual([[1, 255, -1, 0.05]]);
+  splats.limpia();
+  expect(splats.encia).toBe(true);
 });
