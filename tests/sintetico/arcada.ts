@@ -181,6 +181,15 @@ export interface PuntoSuperficie {
   readonly fdi: number;
 }
 
+/** Donde sale de la corona una dirección unitaria, en los ejes del diente. */
+function enLaCorona(d: Diente, [t, n, h]: Vec3): PuntoSuperficie {
+  const k = (t ** 4 + n ** 4 + h ** 4) ** -0.25;
+  const local: Vec3 = [t * k * d.ancho / 2, n * k * d.fondo / 2, h * k * d.alto / 2];
+  const g: Vec3 = [(t * k) ** 3 / (d.ancho / 2), (n * k) ** 3 / (d.fondo / 2),
+    (h * k) ** 3 / (d.alto / 2)];
+  return { p: aMundo(d, local, d.centro), n: unitario(aMundo(d, g, [0, 0, 0])), fdi: d.fdi };
+}
+
 /** La superficie de las coronas: lo que vería un escáner intraoral. */
 export function superficieCoronas(a: Arcada, porCorona: number): PuntoSuperficie[] {
   const aureo = Math.PI * (3 - Math.sqrt(5));
@@ -188,39 +197,73 @@ export function superficieCoronas(a: Arcada, porCorona: number): PuntoSuperficie
     // Direcciones repartidas por igual (espiral de Fibonacci), llevadas a la superficie.
     const h = 1 - (2 * (i + 0.5)) / porCorona;
     const r = Math.sqrt(1 - h * h);
-    const [t, n] = [r * Math.cos(i * aureo), r * Math.sin(i * aureo)];
-    const k = (t ** 4 + n ** 4 + h ** 4) ** -0.25;
-    const local: Vec3 = [t * k * d.ancho / 2, n * k * d.fondo / 2, h * k * d.alto / 2];
-    const g: Vec3 = [(t * k) ** 3 / (d.ancho / 2), (n * k) ** 3 / (d.fondo / 2),
-      (h * k) ** 3 / (d.alto / 2)];
-    return { p: aMundo(d, local, d.centro), n: unitario(aMundo(d, g, [0, 0, 0])), fdi: d.fdi };
+    return enLaCorona(d, [r * Math.cos(i * aureo), r * Math.sin(i * aureo), h]);
   }));
+}
+
+/** El tramo de la línea de la arcada que tiene encía. */
+const CON_ENCIA = [LINEA.findIndex(([x]) => x >= -27), LINEA.findIndex(([x]) => x >= 27)] as const;
+
+/** Un punto de la encía: a un lado u otro de un tramo de la línea, a `s` mm de donde empieza y a esa altura. */
+function enLaEncia(a: Arcada, tramo: number, s: number, lado: number, z: number): PuntoSuperficie {
+  const [ax, ay] = LINEA[tramo]!, [bx, by] = LINEA[tramo + 1]!;
+  const largo = Math.hypot(bx - ax, by - ay);
+  const [tx, ty] = [(bx - ax) / largo, (by - ay) / largo];
+  const x = ax + tx * s, y = ay + ty * s;
+  const lejos = (d: Diente): number => Math.hypot(d.centro[0] - x, d.centro[1] - y);
+  const cerca = a.dientes.reduce((p, q) => (lejos(q) < lejos(p) ? q : p));
+  // Se abomba hacia el fondo del vestíbulo, como hace de verdad.
+  const d = lado * (cerca.fondo / 2 + 0.8 + 0.18 * (z - 6.8));
+  return { p: [x + ty * d, y - tx * d, z], n: unitario([ty * lado, -tx * lado, -0.18]), fdi: 0 };
 }
 
 /** La encía: una banda a cada lado de la arcada, desde el cuello de los dientes. */
 export function superficieEncia(a: Arcada, paso: number): PuntoSuperficie[] {
   const puntos: PuntoSuperficie[] = [];
-  const primero = LINEA.findIndex(([x]) => x >= -27), ultimo = LINEA.findIndex(([x]) => x >= 27);
-  for (let i = primero; i < ultimo; i++) {
+  for (let i = CON_ENCIA[0]; i < CON_ENCIA[1]; i++) {
     const [ax, ay] = LINEA[i]!, [bx, by] = LINEA[i + 1]!;
-    const largo = Math.hypot(bx - ax, by - ay);
-    const [tx, ty] = [(bx - ax) / largo, (by - ay) / largo];
-    for (let s = 0; s < largo; s += paso) {
-      const x = ax + tx * s, y = ay + ty * s;
-      const cerca = [...a.dientes].sort((p, q) =>
-        Math.hypot(p.centro[0] - x, p.centro[1] - y) - Math.hypot(q.centro[0] - x, q.centro[1] - y))[0]!;
-      const medio = cerca.fondo / 2 + 0.8;
+    for (let s = 0; s < Math.hypot(bx - ax, by - ay); s += paso) {
       for (const lado of [-1, 1]) {
-        for (let z = 6.8; z < 14; z += paso) {
-          // Se abomba hacia el fondo del vestíbulo, como hace de verdad.
-          const d = lado * (medio + 0.18 * (z - 6.8));
-          puntos.push({ p: [x + ty * d, y - tx * d, z],
-            n: unitario([ty * lado, -tx * lado, -0.18]), fdi: 0 });
-        }
+        for (let z = 6.8; z < 14; z += paso) puntos.push(enLaEncia(a, i, s, lado, z));
       }
     }
   }
   return puntos;
+}
+
+/**
+ * La misma superficie en triángulos: la malla que exporta un escáner. Cada corona llega hasta donde
+ * empieza la encía y queda abierta por ahí. `detalle`: cuántas filas de caras tiene una corona.
+ */
+export function mallaEscaner(a: Arcada, detalle: number): { puntos: PuntoSuperficie[]; indices: number[] } {
+  const puntos: PuntoSuperficie[] = [], indices: number[] = [];
+  /** Una cuadrícula de puntos cosida en triángulos que miran hacia fuera. */
+  const rejilla = (filas: number, columnas: number, punto: (f: number, c: number) => PuntoSuperficie): void => {
+    const base = puntos.length;
+    for (let f = 0; f <= filas; f++) for (let c = 0; c <= columnas; c++) puntos.push(punto(f, c));
+    for (let f = 0; f < filas; f++) for (let c = 0; c < columnas; c++) {
+      const i = base + f * (columnas + 1) + c, j = i + columnas + 1;
+      for (const [x, y, z] of [[i, i + 1, j], [i + 1, j + 1, j]] as const) {
+        const [p, q, r] = [puntos[x]!.p, puntos[y]!.p, puntos[z]!.p], m = puntos[x]!.n;
+        const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]] as const, v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]] as const;
+        const fuera = (u[1] * v[2] - u[2] * v[1]) * m[0] + (u[2] * v[0] - u[0] * v[2]) * m[1]
+          + (u[0] * v[1] - u[1] * v[0]) * m[2];
+        indices.push(x, ...(fuera < 0 ? [z, y] : [y, z]));
+      }
+    }
+  };
+  for (const d of a.dientes) {
+    rejilla(detalle, detalle * 2, (f, c) => {
+      // Del borde de morder, abajo, hacia el cuello. Lo último es ya encía.
+      const polo = Math.PI * (1 - 0.72 * (f / detalle)), giro = (c / (detalle * 2)) * 2 * Math.PI;
+      return enLaCorona(d, [Math.sin(polo) * Math.cos(giro), Math.sin(polo) * Math.sin(giro), Math.cos(polo)]);
+    });
+  }
+  const tramos = CON_ENCIA[1] - CON_ENCIA[0] - 1;
+  for (const lado of [-1, 1]) {
+    rejilla(detalle, tramos, (f, c) => enLaEncia(a, CON_ENCIA[0] + c, 0, lado, 6.8 + (7.2 * f) / detalle));
+  }
+  return { puntos, indices };
 }
 
 function aMundo(d: Diente, [t, n, h]: Vec3, origen: Vec3): Vec3 {

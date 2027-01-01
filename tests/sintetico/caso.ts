@@ -15,6 +15,7 @@ import {
 import { descriptorDe, serieSintetica, type OpcionesSerie } from './dicom';
 import { assetFicha, EXTENSION_FICHA } from './ficha';
 import { apariencia, campoCbct, compuesto, type CapaSintetica } from './gaussianas';
+import { escanea, splatsEnGlb } from './glb';
 
 export const MARCO_ESCANER = 'frame.ios_master';
 export const MARCO_CBCT = 'frame.ct_001';
@@ -50,6 +51,12 @@ export interface OpcionesCaso {
   readonly arcada?: OpcionesArcada;
   /** Si lleva la apariencia. Sin ella las coronas salen del escáner del compuesto. */
   readonly conApariencia?: boolean;
+  /** La apariencia en un GLB, que es como la escribe hoy el emisor, y no en un `.ply`. */
+  readonly enGlb?: boolean;
+  /** La oclusión que lleva cada una de esas gaussianas, de 0 a 1. Sin ella no viaja. */
+  readonly sombra?: number;
+  /** La malla del escaneo en `scene/scene.glb`, con estas filas de caras por corona. Sin ella no viaja. */
+  readonly malla?: number;
   /** Gaussianas por corona y paso de la rejilla del CBCT, en mm. Pocas bastan en los tests. */
   readonly porCorona?: number;
   readonly paso?: number;
@@ -149,7 +156,8 @@ function capasDeGaussianas(
       tipo: 'application/octet-stream', frame, visit, prioridad, capa: 2,
       sidecar: { uri: `scene/${id}.gs.json`, json: c.descriptor } };
   };
-  const etiquetas = (nombre: string, c: CapaSintetica, frame: string): AssetSintetico => {
+  const etiquetas = (nombre: string, c: Pick<CapaSintetica, 'etiquetas'>, frame: string,
+    posiciones?: Float32Array): AssetSintetico => {
     const id = nombre + sufijo;
     return { id: `asset.seg_${id}`, kind: 'derived_seg', uri: `derived/seg_${id}.bin`,
     datos: new Uint8Array(c.etiquetas.buffer), tipo: 'application/octet-stream', frame, visit,
@@ -161,7 +169,8 @@ function capasDeGaussianas(
         status: 'investigational', reference: null }] },
       generated: '2026-01-15T00:00:00+00:00',
       encoding: { dtype: 'int16-le', count: c.etiquetas.length,
-        indexes: 'un código por gaussiana, en su orden', vocabulary: 'ISO-3950 (FDI)' },
+        indexes: `un código por ${nombre === 'scene' ? 'vértice' : 'gaussiana'}, en su orden`, vocabulary: 'ISO-3950 (FDI)',
+        ...(posiciones ? { source_positions_sha256: sha256(new Uint8Array(posiciones.buffer)) } : {}) },
       labels: { present: [...new Set(c.etiquetas)].filter(Boolean).sort((x, y) => x - y),
         n_labelled: c.etiquetas.filter(Boolean).length, n_total: c.etiquetas.length },
     } } };
@@ -177,10 +186,20 @@ function capasDeGaussianas(
     ];
   };
   const piel = apariencia(a, porCorona, aEscaner, escaner, n.apariencia);
+  const conPiel = (): AssetSintetico[] => {
+    if (!o.enGlb) return [capa('appearance', piel, escaner, 24), etiquetas('appearance', piel, escaner)];
+    const { glb, posiciones } = splatsEnGlb(piel.ply, o.sombra), id = `appearance${sufijo}`;
+    return [{ ...capa('appearance', piel, escaner, 10), uri: `derived/${id}.glb`, datos: glb, capa: 3,
+      tipo: 'model/gltf-binary', sidecar: { uri: `derived/${id}.gs.json`, json: piel.descriptor } },
+    etiquetas('appearance', piel, escaner, posiciones)];
+  };
+  const escaneo = o.malla ? escanea(a, o.malla, aEscaner) : null;
   return [
+    ...(escaneo ? [{ id: `asset.scene${sufijo}`, kind: 'mesh_gs_scene' as const, uri: `scene/scene${sufijo}.glb`,
+      datos: escaneo.glb, tipo: 'model/gltf-binary', frame: escaner, visit, prioridad: 10 },
+    etiquetas('scene', escaneo, escaner, escaneo.posiciones)] : []),
     ...(cbct ? delCbct(cbct) : []),
-    ...(o.conApariencia === false ? [] : [
-      capa('appearance', piel, escaner, 24), etiquetas('appearance', piel, escaner)]),
+    ...(o.conApariencia === false ? [] : conPiel()),
   ];
 }
 

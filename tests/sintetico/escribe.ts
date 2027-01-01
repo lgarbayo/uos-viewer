@@ -19,7 +19,7 @@ async function escribe(nombre: string, bytes: Uint8Array): Promise<void> {
   console.log(`${ruta} · ${(bytes.length / 1e6).toFixed(1)} MB`);
 }
 
-const detalle = { porCorona: 700, paso: 0.75 };
+const detalle = { porCorona: 700, paso: 0.75, malla: 24 };
 
 // Uno con el CBCT fuera, en una carpeta DICOM, que es como llegan los casos de verdad.
 const serie = { paso: 0.3 };
