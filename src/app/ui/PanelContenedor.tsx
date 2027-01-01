@@ -12,6 +12,7 @@ import type { Asset } from '../../uos/Manifest';
 import { esProvisional } from '../../uos/Manifest';
 import type { UosLoader } from '../../uos/UosLoader';
 import type { Lectura } from '../../uos/Identificadores';
+import type { Densidad } from '../Capas';
 import type { Caso, FidelidadAsset, Formato } from '../Caso';
 import { construye3mf, regenera, type ProgresoRegenera, type Regenerado } from '../Regenera';
 import type { Segmentacion } from '../Segmentacion';
@@ -56,6 +57,12 @@ const es = {
     original por su dirección de contenido y deja su custodia a otro sistema. Que
     no esté dentro es lo que el contenedor afirma, no lo que incumple.</>,
   partes: (n: number) => `${n} partes`,
+  densidad: {
+    sample: 'Cada punto lleva el gris que midió el CBCT en ese sitio',
+    sum: 'El gris de un sitio es lo que suman todos los puntos que lo cubren',
+  } satisfies Record<Densidad['lectura'], string>,
+  deGris: (a: string, b: string) => `, de ${a} a ${b}`,
+  noEsHu: '. No son unidades Hounsfield',
   fueraSoloHash: 'fuera · sólo su hash',
   verificando: 'verificando…',
   noCuadra: 'hash NO cuadra',
@@ -138,6 +145,12 @@ const TEXTOS: Record<Idioma, typeof es> = {
       original by its content address and leaves its custody to another system. That it is
       not inside is what the container states, not something it violates.</>,
     partes: (n) => `${n} parts`,
+    densidad: {
+      sample: 'Each point carries the gray the CBCT measured at that spot',
+      sum: 'The gray at a spot is what all the points covering it add up to',
+    },
+    deGris: (a, b) => `, from ${a} to ${b}`,
+    noEsHu: '. These are not Hounsfield units',
     fueraSoloHash: 'external · hash only',
     verificando: 'verifying…',
     noCuadra: 'hash does NOT match',
@@ -208,7 +221,8 @@ export function PanelContenedor({ caso }: { caso: Caso }) {
           {fuera > 0 && t.declaradosFuera(<span className="n">{fuera}</span>)}
         </h3>
         <div className="desliza"><div className="rejilla-assets">
-          {uos.porPrioridad.map((a) => <FichaAsset key={a.id} uos={uos} asset={a} />)}
+          {uos.porPrioridad.map((a) => (
+            <FichaAsset key={a.id} uos={uos} asset={a} densidad={caso.densidades.get(a.id)} />))}
         </div></div>
       </div>
       {caso.segmentaciones.length > 0 && <Inferencia segmentaciones={caso.segmentaciones} />}
@@ -286,8 +300,9 @@ function BloqueFormato({ formato: f }: { formato: Formato }) {
   );
 }
 
-function FichaAsset({ uos, asset: a }: { uos: UosLoader; asset: Asset }) {
-  const t = TEXTOS[useIdioma()];
+function FichaAsset({ uos, asset: a, densidad: d }: { uos: UosLoader; asset: Asset; densidad: Densidad | undefined }) {
+  const idioma = useIdioma();
+  const t = TEXTOS[idioma];
   return (
     <div className="asset">
       <div className="id" title={a.id}><b>{a.id}</b></div>
@@ -298,6 +313,8 @@ function FichaAsset({ uos, asset: a }: { uos: UosLoader; asset: Asset }) {
         <span className="b">{(a.bytes / 1e6).toFixed(1)} MB</span>
         {a.parts && <span className="b">{t.partes(a.parts.length)}</span>}
       </div>
+      {d && <div className="nota">{t.densidad[d.lectura]}
+        {d.grises && t.deGris(numero(idioma, d.grises[0]), numero(idioma, d.grises[1]))}{t.noEsHu}</div>}
       <div className="pie">{
         // ⚠️ Un asset EXTERNO no se puede guardar porque no está: ofrecer el botón sería
         // prometer un fichero que el contenedor no lleva. Lo que sí se puede hacer es decir

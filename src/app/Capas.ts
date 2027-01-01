@@ -35,6 +35,40 @@ export interface DescriptorGS {
   readonly profile?: string;
   readonly n_primitives?: number;
   readonly columns?: readonly ColumnaGS[];
+  readonly density?: { readonly reading?: unknown; readonly grey_range?: unknown } | null;
+}
+
+/**
+ * Cómo se lee la densidad de una capa. En la que midió el CBCT (`sample`), donde está centrada cada gaussiana
+ * la densidad es la suya. En la ajustada a ella (`sum`), en cada sitio es lo que suman todas. ⚠️ La columna se
+ * llama igual en las dos: leída al revés sale casi el doble, o la mitad.
+ */
+export interface Densidad {
+  readonly lectura: 'sample' | 'sum';
+  /** Los grises del CBCT que valen densidad 0 y 1, o `null` si no consta. No son unidades Hounsfield. */
+  readonly grises: readonly [number, number] | null;
+  /** Lo que dice su descriptor, si no es lo que dice su perfil. Manda el perfil. */
+  readonly contradice: string | null;
+}
+
+const esCompuesta = (d: DescriptorGS): boolean => d.columns?.some((c) => c.name === 'source_modality') === true;
+
+const LECTURA_DEL_PERFIL: Readonly<Record<string, Densidad['lectura']>> = {
+  [PERFIL_GEMELO]: 'sample', [PERFIL_GEMELO_AJUSTADO]: 'sum',
+};
+
+/** `null` si la capa no lleva densidad, o si no consta cómo se lee. `canonico`: el del contenedor. */
+export function densidadDe(d: DescriptorGS, canonico: (ident: string) => string): Densidad | null {
+  // En un compuesto van también las del escáner, que no mide densidad: no hay una lectura que valga para todas.
+  if (esCompuesta(d)) return null;
+  const { reading, grey_range: rango } = d.density ?? {};
+  // Los contenedores de antes de 2027 no traen el bloque: lo dice el perfil.
+  const lectura = LECTURA_DEL_PERFIL[canonico(String(d.profile))]
+    ?? (reading === 'sample' || reading === 'sum' ? reading : null);
+  if (!lectura) return null;
+  const valen = Array.isArray(rango) && rango.length === 2 && rango.every(Number.isFinite) && rango[0] < rango[1];
+  return { lectura, grises: valen ? [rango[0], rango[1]] : null,
+    contradice: reading === undefined || reading === lectura ? null : String(reading) };
 }
 
 export interface ClaseCapa {
@@ -64,7 +98,7 @@ export function clasificaCapa(
   d: DescriptorGS, canonico: (ident: string) => string,
 ): ClaseCapa | null {
   const perfil = d.profile === undefined ? null : canonico(d.profile);
-  const compuesto = d.columns?.some((c) => c.name === 'source_modality') === true;
+  const compuesto = esCompuesta(d);
   switch (perfil) {
     case PERFIL_APARIENCIA:
       return { apariencia: true, hueso: false, compuesto: false, medida: false };

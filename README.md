@@ -513,6 +513,12 @@ Un `.ply` cuyo sidecar declare otro perfil **no se pinta**: sus columnas se llam
 no significan lo mismo, así que dibujarlo daría una imagen plausible y falsa. Se salta
 diciéndolo.
 
+**Dos capas llevan densidad y no se leen igual** (`Capas.densidadDe`). En la que midió el CBCT, cada
+gaussiana lleva el gris de su sitio. En la ajustada a ella, el gris de un sitio es lo que suman las que lo
+cubren: leída al revés sale casi el doble, o la mitad. «Contenedor» lo dice de cada una en una línea, con los
+grises entre los que va. Sale de su descriptor (`density`) o, si es de antes y no lo trae, de su perfil. Si los
+dos no coinciden, queda en los reparos.
+
 **Y la limitación grande, medida: el campo llega DIEZMADO y por eso se ve como puntos.**
 El `cbct-agent` siembra σ = medio vóxel en cada eje —(0,075, 0,075, 0,225) mm sobre un vóxel
 de 0,15 × 0,15 × 0,45—, que es correcto. Pero el volumen trae ~12 M de vóxeles de tejido
@@ -719,7 +725,9 @@ nombre de paciente inventado que los tests buscan en todo lo que sale del lector
 
 Con el repositorio del formato a mano, `UOS_FORMATO=/ruta/a/agentic-smart-health npm test` comprueba
 además que los nombres de la ficha están al día con sus tablas, y lee las tres fichas de prueba del
-escritor de referencia y su contenedor con el error de una medida y dos bordes corregidos.
+escritor de referencia y su contenedor con el error de una medida y dos bordes corregidos. Del que trae
+gaussianas saca los tres valores que el formato pide a cualquier lector: un sitio, su gris y el color de un
+diente.
 
 ## Y qué NO es
 

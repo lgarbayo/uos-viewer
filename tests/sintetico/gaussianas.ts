@@ -47,13 +47,16 @@ const columnasDe = (nombres: readonly string[], medidas: boolean): object[] =>
   nombres.map((name) => ({ name, scale: 'linear', measured: medidas, unit: /^(x|y|z|scale_)/.test(name)
     ? 'mm' : null }));
 
+/** El gris que vale densidad 1. El de densidad 0 es 0. */
+const GRIS_MAXIMO = 2600;
+
 /** El campo de densidad del CBCT: una gaussiana por vóxel de tejido duro. */
 export function campoCbct(a: Arcada, paso: number, marco: string, perfil: string): CapaSintetica {
   const { x, y, z, gris, fdi } = tejidoDuro(a, paso);
   const n = x.length;
   const lleno = (v: number): Float32Array => new Float32Array(n).fill(v);
   const columnas = {
-    x, y, z, density: Float32Array.from(gris, (g) => Math.min(1, g / 2600)),
+    x, y, z, density: Float32Array.from(gris, (g) => Math.min(1, g / GRIS_MAXIMO)),
     scale_0: lleno(paso / 2), scale_1: lleno(paso / 2), scale_2: lleno(paso / 2),
     rot_0: lleno(1), rot_1: lleno(0), rot_2: lleno(0), rot_3: lleno(0),
   };
@@ -62,6 +65,7 @@ export function campoCbct(a: Arcada, paso: number, marco: string, perfil: string
     etiquetas: Int16Array.from(fdi),
     descriptor: { role: 'campo de densidad sintético', measured: true, profile: perfil, frame: marco,
       units: 'mm', n_primitives: n, note: 'inventado: ninguna medida es de nadie',
+      density: { reading: 'sample', grey_range: [0, GRIS_MAXIMO] },
       columns: columnasDe(Object.keys(columnas), true) },
   };
 }
@@ -85,7 +89,7 @@ export function compuesto(
   const etiquetas = new Int16Array(n);
   for (let i = 0; i < nCt; i++) {
     c['x']![i] = ct.x[i]!; c['y']![i] = ct.y[i]!; c['z']![i] = ct.z[i]!;
-    c['density']![i] = Math.min(1, ct.gris[i]! / 2600);
+    c['density']![i] = Math.min(1, ct.gris[i]! / GRIS_MAXIMO);
     for (const k of ['scale_0', 'scale_1', 'scale_2']) c[k]![i] = paso / 2;
     c['rot_0']![i] = 1;
     etiquetas[i] = ct.fdi[i]!;
