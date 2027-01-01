@@ -1,11 +1,12 @@
 /**
- * Las gaussianas del ESCÁNER que viajan dentro del compuesto, listas para el rasterizador.
+ * Las gaussianas del ESCÁNER de un caso sin apariencia, listas para el rasterizador.
  *
  * ⚠️ **Es el segundo escalón de una preferencia, y sólo se usa cuando falta el primero.** Si
  * el contenedor trae apariencia 3DGS (`KHR_gaussian_splatting` o `derived/appearance.glb`),
  * las coronas se pintan con su color real. Si no la trae pero trae el compuesto
- * CBCT + escáner, se pintan sus gaussianas de escáner. Si no hay ninguna de las dos, sólo
- * se ve el CBCT. La interfaz dice en cada caso qué falta.
+ * CBCT + escáner, se pintan sus gaussianas de escáner. Si tampoco trae el compuesto, son las mismas
+ * sacadas de la malla del escaneo: una en cada vértice (`campoDeMalla`). Si no hay ninguna de las tres,
+ * sólo se ve el CBCT. La interfaz dice en cada caso qué falta.
  *
  * **Qué es dato y qué es display, separado:**
  *
@@ -98,6 +99,19 @@ export function espaciadoMediano(pos: Float32Array): number {
   }
   d.sort((a, b) => a - b);
   return d.length ? d[Math.floor(d.length / 2)]! : 0;
+}
+
+/**
+ * Las gaussianas del escáner de un contenedor que no trae el compuesto: una en cada vértice de su malla, que
+ * es de donde las saca el emisor al escribirlo. La malla no declara su tamaño: lo pone `campoDelEscaner`.
+ */
+export function campoDeMalla(posiciones: Float32Array): CampoPly {
+  const n = posiciones.length / 3;
+  const eje = (e: number): Float32Array => Float32Array.from({ length: n }, (_, i) => posiciones[i * 3 + e]!);
+  const todas = (v: number): Float32Array => new Float32Array(n).fill(v);
+  return { n, comentarios: {}, columnas: { x: eje(0), y: eje(1), z: eje(2), source_modality: todas(1),
+    scale_0: todas(0), scale_1: todas(0), scale_2: todas(0),
+    rot_0: todas(1), rot_1: todas(0), rot_2: todas(0), rot_3: todas(0) } };
 }
 
 /** Índices de las gaussianas de escáner del compuesto (`source_modality = 1`). */

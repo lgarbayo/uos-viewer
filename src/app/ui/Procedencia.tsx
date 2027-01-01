@@ -47,6 +47,7 @@ const es = {
   formaEscaner: 'forma medida del escáner',
   colorVisualizacion: 'color y opacidad de visualización, no del paciente: este caso no trae apariencia ·',
   gaussianasDe: (n: string) => <>{n} gaussianas de</>,
+  unaPorVertice: (n: string) => <>{n} gaussianas, una en cada vértice de</>,
   relieveCon: (de: ReactNode) => <>relieve con las normales de {de}; la malla no se dibuja</>,
   sinRelieve: 'sin relieve:',
   infladas: (n: string, total: string, sigma: string, espaciado: string) =>
@@ -127,6 +128,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     formaEscaner: 'shape measured by the scanner',
     colorVisualizacion: 'display color and opacity, not the patient’s: this case carries no appearance ·',
     gaussianasDe: (n) => <>{n} Gaussians from</>,
+    unaPorVertice: (n) => <>{n} Gaussians, one at each vertex of</>,
     relieveCon: (de) => <>relief from the normals of {de}; the mesh itself is not drawn</>,
     sinRelieve: 'no relief:',
     infladas: (n, total, sigma, espaciado) =>
@@ -208,7 +210,8 @@ export function Procedencia({
   const reg = hueso?.colocacion;
   // El régimen de las etiquetas lo dice SU sidecar, no el visor.
   const seg = caso.segmentaciones.find((s) => s.id === caso.etiquetas);
-  const numeradoPorMalla = escaner?.numeracion.usada?.via === 'malla'
+  /** Lo que numera las coronas del compuesto a través de la malla. Las que salen de ella no se unen a nada. */
+  const numeradoPorMalla = escaner && escaner.id !== caso.malla && escaner.numeracion.usada?.via === 'malla'
     ? escaner.numeracion.usada : null;
   const delCompuesto = escaner?.numeracion.delCompuesto ?? null;
   /** La Capa de un `derived_seg` tal como la declara su sidecar. */
@@ -274,7 +277,8 @@ export function Procedencia({
               <b>{t.coronas}</b> · {t.formaEscaner}
               <div className="nota">
                 {t.colorVisualizacion}{' '}
-                {t.gaussianasDe(n(escaner.n))} <code>{escaner.id}</code>
+                {(escaner.id === caso.malla ? t.unaPorVertice : t.gaussianasDe)(n(escaner.n))}{' '}
+                <code>{escaner.id}</code>
               </div>
               <div className="nota">
                 {'de' in escaner.relieve

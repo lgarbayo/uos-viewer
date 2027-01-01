@@ -49,7 +49,7 @@ export interface OpcionesCaso {
   /** Con qué generación de nombres se escriben los perfiles, los esquemas y las extensiones. */
   readonly nombres?: keyof typeof NOMBRES;
   readonly arcada?: OpcionesArcada;
-  /** Si lleva la apariencia. Sin ella las coronas salen del escáner del compuesto. */
+  /** Si lleva la apariencia. Sin ella las coronas salen del compuesto o, si no lo hay, de la malla. */
   readonly conApariencia?: boolean;
   /** La apariencia en un GLB, que es como la escribe hoy el emisor, y no en un `.ply`. */
   readonly enGlb?: boolean;
@@ -179,7 +179,7 @@ function capasDeGaussianas(
   };
   const delCbct = (marco: string): AssetSintetico[] => {
     const campo = campoCbct(a, paso, marco, n.gemelo), ajustado = campoCbct(a, paso, marco, n.ajustado);
-    const mezcla = compuesto(a, paso, porCorona, marco, n.gemelo);
+    const mezcla = compuesto(a, paso, porCorona, marco, n.gemelo, o.malla);
     return [
       capa('field', campo, marco, 25),
       etiquetas('field', campo, marco),
