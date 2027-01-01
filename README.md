@@ -66,6 +66,59 @@ hecho juntando dos, porque el programa escribe una visita por fichero. Los GIF y
 fotograma a fotograma, no grabando la pantalla: así el orden de los splats está asentado en cada uno. Quien
 use estas imágenes tiene que citar el conjunto: ver [Licencia](#licencia).
 
+## Con luz y brillo
+
+Un botón enseña la superficie del escaneo iluminada como en una foto de clínica: el esmalte húmedo, con
+brillo, y la encía más mate. **El modelo siguen siendo las gaussianas.** Un caso se abre siempre con ellas, y
+la luz se pide cada vez. Al ir y volver no se pierden la cámara, la pieza elegida ni las capas.
+
+![La misma vista en los dos modos: a la izquierda, las gaussianas; a la derecha, con luz y brillo](docs/medios/ejemplo-luz.png)
+
+Es el mismo paciente simulado: quien use la imagen tiene que citar de dónde sale ([Licencia](#licencia)).
+
+**No es una foto, y la pantalla lo dice** mientras está puesta:
+
+| Es del caso | Lo pone el visor |
+|---|---|
+| **La forma**: la malla que midió el escáner, en `scene/scene.glb` | **La luz**: dos focos grandes, uno a cada lado, que se mueven con la cámara |
+| **El color**: el que llevan sus gaussianas, sin aclararlo ni saturarlo | **El brillo**, y la película de saliva en la que se refleja |
+
+**Un diente mirado de frente da su tono medido.** De frente, ni la luz ni el brillo tocan el color. De lado, la
+luz lo oscurece y el brillo le suma blanco. Leído de los píxeles en el caso de ejemplo, el tercio medio de las
+doce piezas con color se aparta 0,9 de mediana de lo que declara el contenedor, y 1,6 en la peor. Son unidades
+ΔE00, la distancia de color de la norma CIE: 1 es, más o menos, lo que empieza a notarse.
+
+**Con las gaussianas, esos mismos dientes se ven más claros**: 13,5 de mediana. El relieve que escribe el
+emisor suma luz a lo que mira de frente. Por eso al pulsar el botón parecen menos blancos.
+
+**Lo que no está medido se dice igual que antes.** Una pieza sin color declarado lleva el tono general que le
+dan sus gaussianas, y su barra sigue en gris en el odontograma. Un caso sin apariencia va en el marfil neutro de
+siempre. A cada pieza la colorean sólo sus gaussianas; donde no llega ninguna, lleva el color de al lado sin
+salirse de la pieza, y «Qué se ve» cuenta cuántos vértices son: 513 de 85.731 en el caso de ejemplo.
+
+**Las raíces y el hueso siguen siendo gaussianas del CBCT**, porque el escáner no los ve:
+
+- **Las raíces, cada una a su profundidad**: la superficie tapa las que tiene detrás. El CBCT trae el diente
+  entero, y su corona cae casi donde la del escáner. Mientras no asome más de 1,5 mm se ve la del escáner, que
+  mide mejor.
+- **El hueso, siempre detrás.** Es un velo sin borde, y el CBCT trae también los dientes de la otra arcada: si
+  fuera por delante, cambiaría el color del escaneo.
+
+**Cómo está hecho.** Sin dependencias ni ficheros de fuera. La luz es una tabla que se calcula al arrancar
+(`src/app/Luz.ts`), y la superficie, una malla con su shader (`src/app/Superficie.ts`). El color de cada vértice
+sale del cálculo con el que se regenera el STL (`src/uos/ColorMalla.ts`), en un Worker que termina al acabar.
+Empieza solo al abrir el caso y tarda unos dos segundos, así que al pulsar suele estar listo.
+
+**Lo que cuesta.** El paquete crece 16 kB, que son 5 kB comprimidos. Girando el caso de ejemplo en una RTX
+5070, los dos modos van a los 60 fotogramas por segundo del navegador: dibujar uno cuesta unos 3 ms con luz y
+unos 4 con las gaussianas.
+
+**Límites:**
+
+- Si el `.uos` no trae la malla del escaneo, no hay botón. Con dos visitas, tienen que traerla las dos.
+- Un diente no da sombra sobre otro. En los huecos oscurece la oclusión que escribe el emisor.
+- Las piezas se eligen sobre las gaussianas, también con la luz puesta.
+
 ## Español e inglés
 
 La interfaz está en **español y en inglés**, con el selector ES | EN junto al interruptor de
@@ -92,15 +145,17 @@ existe.
 - **El lienzo lo crea el `Visor`, no JSX.** Cada montaje trae un `<canvas>` nuevo: un lienzo
   cuyo contexto se perdió devuelve ese mismo contexto perdido a `getContext`.
 - **`Visor.dispose` lo suelta todo**: bucle, `DropInViewer` y sus workers de ordenación,
-  geometría, destino del picking, controles, vigía del tamaño y el contexto (`forceContextLoss`).
+  geometría, la superficie con luz y el Worker que la colorea, destino del picking, controles, vigía del
+  tamaño y el contexto (`forceContextLoss`).
   Cerrar el modal del contenedor termina el worker de regeneración si sigue calculando, y cerrar
   el caso termina el de los cortes del CBCT.
 - **`StrictMode` se queda puesto** porque su doble montaje es la prueba. En desarrollo,
   `__uosDiagnostico()` en la consola cuenta contextos WebGL y workers vivos. Medido con un
   caso real: al arrancar, 2 contextos creados, 1 perdido, **1 vivo**; un segundo `Visor`
   con el contenedor cargado sube a 2 contextos y 2 workers, y tras su `dispose` vuelve a
-  **1 y 1**. Con dos visitas lado a lado es lo mismo: 2 y 2, y **1 y 1** al quedarse con una. El
-  contador no entra en el build de producción.
+  **1 y 1**. Con dos visitas lado a lado es lo mismo: 2 y 2, y **1 y 1** al quedarse con una. La luz no
+  lo cambia: se dibuja en el mismo contexto, y el Worker que la prepara termina solo. El contador no entra en
+  el build de producción.
 
 ## Qué lo separa de un visor cualquiera
 
@@ -346,7 +401,7 @@ demás está por hacer y aquí queda escrito cuál es cuál, para que nadie lo d
 | Vistas guardadas (§7): aplicar una a la cámara | **sí** |
 | Assets-directorio (serie DICOM): un corte suelto por rango | **sí** |
 | Sidecar del volumen (§5.2) | **sí**: con él se coteja la cabecera de cada corte |
-| **1. Mesh pass** — geometría opaca, material clínico neutro | **no**, y a propósito (ver abajo) |
+| **1. Mesh pass** — geometría opaca, material clínico neutro | **sí**, cuando se pide, y con el color del caso ([luz y brillo](#con-luz-y-brillo)) |
 | **2. Volume pass** — raycast contra `Texture3D`, presets CBCT, depth-aware | no |
 | **3. GS pass** — splats por capa, encendibles | **sí** · densidad aditiva + apariencia rasterizada (ver abajo) |
 | **4. Overlays** — MPR, clip planes, mediciones, anotaciones | **en parte**: los tres cortes de la pieza elegida, sin moverlos ni medir |
@@ -358,23 +413,19 @@ demás está por hacer y aquí queda escrito cuál es cuál, para que nadie lo d
 | `SignalLoader` · `DerivedLoader` | no |
 | `raw.zst` del volumen (`fzstd`) | no |
 
-### No hay paso de malla, y es una decisión del formato
+### La malla no es lo que se abre
 
-El §11.2 empieza por geometría opaca y este visor lo hacía: `scene.glb` primero, gaussianas
-encima. Se quitó porque **el contenedor de este proyecto lleva sólo el campo gaussiano y el
-manifiesto** — el escaneo original y la malla convertida viajan fuera, declarados por su
-`sha256`. Dibujar una malla que el `.uos` no lleva era enseñar algo distinto del modelo.
+El §11.2 empieza por geometría opaca, con las gaussianas encima. Aquí es al revés: lo que se abre es el campo
+gaussiano, que es lo que aporta este formato, y la malla de `scene.glb` sólo se ve con el botón de
+[luz y brillo](#con-luz-y-brillo). Un `.uos` que no traiga gaussianas de las coronas lo dice en «Qué se ve», y
+si trae la malla señala el botón.
 
-Con ella se fue el picking por raycast, que estaba definido sobre los vértices de un
-`scene.glb`. En su sitio hay un **pase de selección sobre las propias gaussianas**: se
-redibuja el píxel bajo el cursor con el código FDI como color y con profundidad encendida,
-así que gana la gaussiana más cercana a la cámara. El código sale de la columna `region_id`
+El picking tampoco usa la malla, porque un contenedor puede no traerla: hay un **pase de selección sobre las
+propias gaussianas**. Se redibuja el píxel bajo el cursor con el código FDI como color y con profundidad
+encendida, así que gana la gaussiana más cercana a la cámara. El código sale de la columna `region_id`
 de la capa de apariencia, y el sidecar declara lo que es — `measured: false`, vocabulario
 ISO-3950, «vecino más cercano» — para que unas etiquetas de inferencia no se lean como
 medidas. Ver `Splats.piezaEn`.
-
-**La consecuencia, dicha:** un `.uos` antiguo que traiga `scene.glb` se abre igual, pero se
-ve lo que traiga en gaussianas y no su malla.
 
 ### Dos rasterizadores, porque son dos físicas
 
@@ -482,8 +533,8 @@ activo el GS en modo *shell* con opacidad ≤ 0,5. Documentado, no escondido.
 
 ## Apariencia del render
 
-Cambia el aspecto, no el método: siguen siendo los splats 3DGS de la apariencia y el campo
-gaussiano del CBCT. No hay mallas sólidas.
+Lo que se ve al abrir un caso: los splats 3DGS de la apariencia y el campo gaussiano del CBCT. La
+superficie del escaneo va aparte, con su botón: ver [Con luz y brillo](#con-luz-y-brillo).
 
 - **Fondo**: casi negro en modo oscuro y beige en claro, con un degradado radial suave
   (`Escena.ponFondo`). Es la «luz suave», y no ilumina nada: los splats no se sombrean, y
@@ -507,8 +558,8 @@ gaussiano del CBCT. No hay mallas sólidas.
        agosto, σ = 0,066 mm frente a 0,133 mm entre vecinas: sin el ajuste, las caras
        frontales salían moteadas.
      - El relieve sale de las normales que declara la malla de `scene.glb`, y solo si sus
-       vértices caen uno a uno sobre esas gaussianas (≤ 0,001 mm). La malla no se dibuja, y
-       si no se puede leer se pierden el relieve y la numeración por malla, no las coronas.
+       vértices caen uno a uno sobre esas gaussianas (≤ 0,001 mm). Si no se puede leer, se
+       pierden el relieve y la numeración por malla, no las coronas.
   3. **Sin ninguna de las dos**: solo se ve el CBCT.
 
   En cada caso «Qué se ve» dice qué falta. La numeración FDI **no se puede apagar**: es el
@@ -623,6 +674,8 @@ el visor:
 - Uno con dos visitas registradas entre sí, y el mismo sin registrar. En la segunda falta una muela.
 - `sintetico-revision.uos`, esa segunda visita en un fichero aparte, para abrirla junto al primero.
 - `sintetico-ficha.uos`, el primero con una ficha del caso inventada, enviado para una segunda opinión.
+
+Todos traen la malla de su escaneo, para probar la luz.
 
 El generador escribe también esa serie DICOM (`tests/sintetico/dicom.ts`), con un
 nombre de paciente inventado que los tests buscan en todo lo que sale del lector.
