@@ -18,6 +18,7 @@ import { leeInferencias, type InferenciaClinica } from '../uos/Inferencia';
 import type { Manifiesto, Visita } from '../uos/Manifest';
 import type { Reparo, UosLoader } from '../uos/UosLoader';
 import { visitasDe } from '../uos/Visitas';
+import { densidadDe, type Densidad, type DescriptorGS } from './Capas';
 import { FOV_GRADOS, type Camara } from './Escena';
 import { coloca, mueveCamara, type Colocacion, type MarcosDeVisita } from './Marcos';
 import { leeSegmentaciones, type Margen, type FronteraPieza, type Segmentacion } from './Segmentacion';
@@ -119,6 +120,8 @@ export interface Caso extends Abierto {
   readonly etiquetas: string | null;
   /** La malla del escaneo que se puede enseñar con luz, o `null` si no viaja. */
   readonly malla: string | null;
+  /** Cómo se lee la densidad de cada capa que la lleva, por su id. De todas las visitas. */
+  readonly densidades: ReadonlyMap<string, Densidad>;
   readonly volumen: VolumenCaso | null;
   /** Lo que declara cada segmentación de `derived/`. Ver `Segmentacion.ts`. */
   readonly segmentaciones: readonly Segmentacion[];
@@ -189,6 +192,15 @@ export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
     } catch (e) {
       reparos.push({ grave: false, texto: `Fidelidad no interpretable: ${String(e)}` });
     }
+  }
+
+  const densidades = new Map<string, Densidad>();
+  for (const a of entero.de('mesh_gs_scene')) {
+    const d = await entero.sidecar<DescriptorGS>(a).catch(() => null), suya = d && densidadDe(d, entero.canonico);
+    if (!suya) continue;
+    densidades.set(a.id, suya);
+    if (suya.contradice !== null) reparos.push({ grave: false, texto: `${a.id}: su descriptor dice que la densidad ` +
+      `se lee como \`${suya.contradice}\`, y con el perfil \`${d!.profile}\` se lee como \`${suya.lectura}\`` });
   }
 
   let segmentaciones: Segmentacion[] = [];
@@ -262,6 +274,7 @@ export async function abreCaso(abierto: Abierto, visor: Visor): Promise<Caso> {
     sinAislar: [...visor.apariencia.sinAislar].sort((a, b) => a - b),
     etiquetas,
     malla,
+    densidades,
     volumen,
     segmentaciones,
     frontera: conFrontera?.frontera ? { id: conFrontera.id, piezas: conFrontera.frontera } : null,

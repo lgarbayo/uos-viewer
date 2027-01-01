@@ -185,7 +185,8 @@ function capasDeGaussianas(
     return [
       capa('field', campo, marco, 25),
       etiquetas('field', campo, marco),
-      capa('field_fit', { ...ajustado, descriptor: { ...ajustado.descriptor, measured: false } }, marco, 26),
+      capa('field_fit', { ...ajustado, descriptor: { ...ajustado.descriptor, measured: false,
+        density: { ...ajustado.descriptor['density'] as object, reading: 'sum' } } }, marco, 26),
       capa('composite', mezcla, marco, 27),
       etiquetas('composite', mezcla, marco),
     ];
