@@ -7,6 +7,8 @@
  * igualaría: cada una va en su bloque.
  */
 
+import { Fragment } from 'react';
+
 import { avisoDeFrontera, type MetaSegmentacion } from '../../uos/Derivados';
 import { deLaPieza, esDeOtraVisita } from '../../uos/FichaCaso';
 import { calculada } from '../../uos/Inferencia';
@@ -14,6 +16,7 @@ import type { Caso } from '../Caso';
 import { correccionDe, margenDePieza, type FronteraPieza } from '../Segmentacion';
 import { CorreccionDePieza } from './Correcciones';
 import { DatosFicha, PorEncargo } from './DatosFicha';
+import { Huella } from './DeDondeSale';
 import { FichaClinica, FilasClinicas } from './FichaClinica';
 import { useIdioma, type Idioma } from './idioma';
 import { HuecosDePieza } from './PanelFichaCaso';
@@ -129,8 +132,7 @@ export function Ficha({ caso, seleccion, alCerrar }: Props) {
       <div>
         <p className="pieza-fdi">FDI <b>{fdi}</b></p>
         {p
-          // La presentación de `fichaDe` del lector, traducida: mismas clases, mismo envoltorio.
-          ? <div><FichaClinica fdi={fdi} pieza={p} segmentada /></div>
+          ? <div><FichaClinica fdi={fdi} pieza={p} segmentada assets={caso.manifiesto.assets} /></div>
           : <p className="nota">{t.sinInforme}</p>}
       </div>
       <DeLaFicha caso={caso} fdi={String(fdi)} />
@@ -142,10 +144,10 @@ export function Ficha({ caso, seleccion, alCerrar }: Props) {
             <div key={inf.id} className="inferida">
               <p className="nota"><span className="l3">{t.capa(inf.capa)}</span>{' '}
                 {calculada(suya) ? t.calculado : t.propuesto}</p>
-              <FilasClinicas pieza={suya} />
+              <FilasClinicas pieza={suya} assets={caso.manifiesto.assets} />
               <p className="nota">{t.modelo} {inf.modelo ?? <span className="sinver">{t.noDeclarado}</span>}
                 {' · '}{inf.sinResolver ? <span className="sinver">{t.sinResolver}</span>
-                  : <>{t.saleDe} <code>{inf.fuentes.join(', ')}</code></>}</p>
+                  : <>{t.saleDe} {inf.fuentes.map((f, i) => <Fragment key={f}>{i > 0 && ', '}<Huella de={f} /></Fragment>)}</>}</p>
             </div>
           );
         })}

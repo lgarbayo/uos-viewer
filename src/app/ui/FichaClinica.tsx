@@ -1,35 +1,22 @@
 /**
- * Lo que dice el informe de UNA pieza: la misma ficha que `fichaDe` del lector, en React.
+ * Lo que dice el informe de UNA pieza: cada valor, con de dónde sale pegado a él.
  *
- * ⚠️ **Es la presentación de `fichaDe` (`src/uos/Clinico.ts`), no una ficha nueva.** Aquel
- * devuelve HTML en español y el lector no se toca; ésta pinta la misma estructura con las
- * mismas clases —`h4`, `dl.ficha`, `ul.tonos`, `p.nota`, `span.l3`, `p.hueco`— para que el
- * CSS y lo que se ve no cambien, y traduce sólo las etiquetas. Lo que trae el contenedor
- * —hallazgos, agente, nota del emisor, espacio de color, `from_photo`— va tal cual.
- * Si cambia `fichaDe`, cambia esto.
+ * Lo que trae el contenedor —hallazgos, agente, nota del emisor, espacio de color— va tal cual, sin traducir.
  */
 
 import type { ReactNode } from 'react';
 
-import { aCss, type ColorCorona, type Pieza } from '../../uos/Clinico';
+import { aCss, type ColorCorona, type DetalleValor, type Pieza } from '../../uos/Clinico';
+import type { Asset } from '../../uos/Manifest';
+import { Confianza, DeDondeSale, Huella, TEXTOS_ORIGEN } from './DeDondeSale';
 import { numero, useIdioma, type Idioma } from './idioma';
-
-/** Por debajo de esta confianza la extracción se marca: el mismo umbral que `fichaDe`. */
-const UMBRAL_CONFIANZA = 0.7;
 
 const es = {
   pieza: (fdi: number) => `Pieza ${fdi}`,
   raices: 'raíces',
   conductos: 'conductos',
   hallazgos: 'hallazgos',
-  alternativa: 'alternativa',
-  procedencia: 'procedencia',
-  verProcedencia: 'ver procedencia',
-  // `hallazgo` es la etiqueta que pone el lector a los hallazgos con procedencia; el resto
-  // de campos son claves del contenedor (`ph`, `n_roots`, `color`) y van tal cual.
-  hallazgo: 'hallazgo',
-  confianza: 'confianza',
-  bajoUmbral: 'bajo umbral',
+  otro: 'otro valor',
   cervical: 'cervical',
   medio: 'medio',
   incisal: 'incisal',
@@ -44,12 +31,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     raices: 'roots',
     conductos: 'canals',
     hallazgos: 'findings',
-    alternativa: 'alternative',
-    procedencia: 'provenance',
-    verProcedencia: 'show provenance',
-    hallazgo: 'finding',
-    confianza: 'confidence',
-    bajoUmbral: 'below threshold',
+    otro: 'another value',
     cervical: 'cervical',
     medio: 'middle',
     incisal: 'incisal',
@@ -62,33 +44,46 @@ interface Props {
   readonly fdi: number;
   readonly pieza: Pieza | undefined;
   readonly segmentada: boolean;
+  /** Los del manifiesto: por su huella se sabe de qué original sale cada valor. */
+  readonly assets: readonly Asset[];
 }
+
+/** Un valor tal como vino. El que no es un número ni un texto, en JSON. */
+const talCual = (v: unknown): string => typeof v === 'object' ? JSON.stringify(v) : String(v ?? '—');
 
 /**
  * Los valores de una pieza, sin título: los pinta igual la transcripción del informe y lo que
- * propuso un modelo (`Ficha`), que van en bloques distintos.
+ * propuso un modelo (`Ficha`), que van en bloques distintos. `assets`: los del manifiesto.
  */
-export function FilasClinicas({ pieza: p }: { pieza: Pieza | undefined }) {
+export function FilasClinicas({ pieza: p, assets }: { pieza: Pieza | undefined; assets: readonly Asset[] }) {
   const idioma = useIdioma();
   const t = TEXTOS[idioma];
+  if (!p) return null;
+  const details = p.details ?? [];
+  const con = (valor: unknown, detalle: DetalleValor | undefined): ReactNode => detalle
+    ? <DeDondeSale detalle={detalle} assets={assets}>{talCual(valor)}</DeDondeSale> : talCual(valor);
 
-  // Las filas en el orden de `fichaDe`: `[clave, dt, dd]`.
-  const filas: [string, string, ReactNode][] = [];
-  if (p?.ph !== undefined) filas.push(['ph', 'pH', String(p.ph)]);
-  if (p?.n_roots !== undefined) filas.push(['n_roots', t.raices, String(p.n_roots)]);
-  if (p?.n_canals !== undefined) filas.push(['n_canals', t.conductos, String(p.n_canals)]);
-  if (p?.findings.length) filas.push(['findings', t.hallazgos, p.findings.join(', ')]);
-
-  (p?.details ?? []).forEach((d, i) => {
-    const metadata = Object.fromEntries(Object.entries(d.provenance)
-      .filter(([k]) => !['value', 'alternatives'].includes(k)));
-    const campo = d.field === 'hallazgo' ? t.hallazgo : d.field;
-    // `escapa` de `fichaDe` convierte `undefined` en '' y `null` sale como `null` por JSON.
-    const valor = typeof d.value === 'object' ? JSON.stringify(d.value) : String(d.value ?? '');
-    filas.push([`d${i}`, `${campo} · ${d.alternative ? t.alternativa : t.procedencia}`,
-      <details><summary>{t.verProcedencia}</summary>{valor}{' '}
-        <span className="nota">{JSON.stringify(metadata)}</span></details>]);
+  const filas: [clave: string, nombre: string, dicho: ReactNode][] = [];
+  for (const [field, nombre] of [['ph', 'pH'], ['n_roots', t.raices], ['n_canals', t.conductos]] as const) {
+    const suyos = details.filter((d) => d.field === field);
+    // El que se enseña es el último de los que no son alternativa, como lo elige `leeClinico`.
+    const elegido = suyos.filter((d) => !d.alternative && (p[field] === undefined || d.value === p[field])).at(-1);
+    if (p[field] !== undefined || elegido) filas.push([field, nombre, con(p[field] ?? elegido?.value, elegido)]);
+    suyos.filter((d) => d !== elegido)
+      .forEach((d, i) => filas.push([`${field}-${i}`, `${nombre} · ${t.otro}`, con(d.value, d)]));
+  }
+  // Cada hallazgo, con lo suyo. Los de antes son sólo su nombre.
+  const sueltos = details.filter((d) => d.field === 'hallazgo');
+  const hallazgos = p.findings.map((f) => {
+    const i = sueltos.findIndex((d) => d.value === f);
+    return [f, i < 0 ? undefined : sueltos.splice(i, 1)[0]] as const;
   });
+  if (hallazgos.length + sueltos.length) {
+    filas.push(['findings', t.hallazgos, <ul>{[...hallazgos, ...sueltos.map((d) => [d.value, d] as const)]
+      .map(([f, d], i) => <li key={i}>{con(f, d)}</li>)}</ul>]);
+  }
+  const delColor = details.filter((d) => d.field === 'color').at(-1);
+  if (delColor && !p.color) filas.push(['color', 'color', con(delColor.value, delColor)]);
   return (
     <>
       {filas.length > 0 && (
@@ -96,17 +91,19 @@ export function FilasClinicas({ pieza: p }: { pieza: Pieza | undefined }) {
           {filas.map(([k, dt, dd]) => [<dt key={`${k}-t`}>{dt}</dt>, <dd key={`${k}-d`}>{dd}</dd>])}
         </dl>
       )}
-      {p?.color && <BloqueColor c={p.color} idioma={idioma} />}
+      {p.color && <BloqueColor c={p.color} idioma={idioma}>
+        {delColor && <DeDondeSale detalle={delColor} assets={assets} />}</BloqueColor>}
     </>
   );
 }
 
 /**
  * ⚠️ **Un diente segmentado puede no tener informe, y al revés**: se dice cuál de los dos
- * falta, como en `fichaDe`, en vez de taparlo con un «sin datos» genérico.
+ * falta, en vez de taparlo con un «sin datos» genérico.
  */
-export function FichaClinica({ fdi, pieza: p, segmentada }: Props) {
-  const t = TEXTOS[useIdioma()];
+export function FichaClinica({ fdi, pieza: p, segmentada, assets }: Props) {
+  const idioma = useIdioma();
+  const t = TEXTOS[idioma];
 
   const huecos: string[] = [];
   if (!p) huecos.push(t.noMenciona);
@@ -115,11 +112,10 @@ export function FichaClinica({ fdi, pieza: p, segmentada }: Props) {
   return (
     <>
       <h4>{t.pieza(fdi)}</h4>
-      <FilasClinicas pieza={p} />
+      <FilasClinicas pieza={p} assets={assets} />
+      {/* Los contenedores de antes lo dicen una vez, para todo lo del diente. */}
       {p?.confidence !== undefined && (
-        <p className="nota">{p.agent ?? '—'} · {t.confianza} {p.confidence.toFixed(2)}
-          {p.confidence < UMBRAL_CONFIANZA && <> <span className="l3">{t.bajoUmbral}</span></>}
-        </p>
+        <p className="nota">{p.agent ?? '—'} · {TEXTOS_ORIGEN[idioma].confianza}: <Confianza valor={p.confidence} /></p>
       )}
       {huecos.map((h) => <p key={h} className="hueco">{h}</p>)}
     </>
@@ -132,7 +128,7 @@ export function FichaClinica({ fdi, pieza: p, segmentada }: Props) {
  * ⚠️ La nota del emisor se enseña entera, sin resumir ni traducir: es lo que el contenedor
  * afirma sobre su propio color medido. La muestra va AL LADO del número, nunca en su lugar.
  */
-function BloqueColor({ c, idioma }: { c: ColorCorona; idioma: Idioma }) {
+function BloqueColor({ c, idioma, children }: { c: ColorCorona; idioma: Idioma; children?: ReactNode }) {
   const t = TEXTOS[idioma];
   const tercios: readonly [string, string, readonly [number, number, number]][] = [
     ['cervical', t.cervical, c.cervical],
@@ -150,8 +146,9 @@ function BloqueColor({ c, idioma }: { c: ColorCorona; idioma: Idioma }) {
           </li>
         ))}
       </ul>
-      <p className="nota">{c.space} · {numero(idioma, c.n_pixels)} px · {c.from_photo}</p>
+      <p className="nota">{c.space} · {numero(idioma, c.n_pixels)} px · <Huella de={c.from_photo} /></p>
       <p className="nota">⚠️ {c.note}</p>
+      {children}
     </div>
   );
 }

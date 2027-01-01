@@ -63,6 +63,8 @@ export interface Asset {
    * el fichero se hubiera perdido.
    */
   readonly external?: boolean;
+  /** Qué clase de imagen 2D es: `intraoral_photo`, `periapical`… */
+  readonly projection?: { readonly type?: string } | null;
 }
 
 export interface Frame {

@@ -353,6 +353,7 @@ describe('la ficha en la tarjeta de un diente', () => {
     seleccion: { tipo: 'pieza', fdi }, alCerrar: () => {}, caso: { hayEtiquetas: true, inferencias: [inferencia],
       piezas: new Map([['16', { fdi: '16', findings: [], n_roots: 3 }]]), segmentadas: [15, 16, 46], segmentador: 'x',
       etiquetas: null, segmentaciones: [], frontera: null, margen: null, ficha: null, visita: { id: 'v1' },
+      manifiesto: { assets: [] },
       ...leida, ...extra } as unknown as Caso }, idioma);
 
   it('va en su propio bloque: ni con el informe ni con lo que propuso un modelo', async () => {
