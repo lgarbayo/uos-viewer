@@ -32,12 +32,14 @@ como el de cualquier caso: ha recibido un escaneo, un CBCT, cinco fotos, un info
 
 Lo demás lo ha puesto el programa, también lo que está mal:
 
-- **El número de cada diente** lo pone un modelo, y acierta los quince.
-- **El borde con la encía de la 17, la 27 y la 28 no salió así solo.** El programa avisó de que no lo veía
-  claro, y se ha corregido con el que marcó el clínico que numeró el conjunto.
-- **El color de esas mismas tres piezas no está medido.** Ninguna foto de lado las enseña enteras, así que el
-  programa las pinta con un tono general, algo más blanco. En el odontograma, su barra es gris. En la segunda
-  visita les pasa también a la 23, la 24 y la 25, porque la foto de ese lado no se pudo usar.
+- **El número de cada diente** lo pone un
+  [modelo](https://github.com/ANFAIA/agentic-smart-health/blob/develop/docs/research/modelo-fdi-abierto.md), y acierta
+  los quince. Aprendió de Poseidon3D, pero no de estas dos arcadas.
+- **El borde con la encía de la 17 y la 28 no salió así solo.** El programa avisó de que no lo veía claro, y se ha
+  puesto el que marcó el clínico que numeró el conjunto. El contenedor lo dice.
+- **El color de seis de los quince dientes no está medido**: la 17 y de la 24 a la 28. La foto del lado izquierdo no
+  encajaba con claridad en el escaneo, así que el programa la rechazó, y ninguna otra los enseña enteros. Llevan la
+  mediana de los demás, y en el odontograma su barra es gris. En la segunda visita le pasa también a la 23.
 - **El CBCT se coloca solo sobre el escaneo.** Aquí se sabe cuál era su sitio, porque el paciente es
   inventado: se aparta 0,2 mm de mediana, y 0,5 en el peor punto. En una persona eso no se sabe.
 - **«Raíces» lleva también algún trocito de hueso**, junto a las puntas, con el número del diente de al
@@ -61,7 +63,7 @@ dos visitas a la vez, el modo claro y el inglés.
 
 **Vídeo** (21 s, con rótulos): [`docs/medios/ejemplo-recorrido.mp4`](docs/medios/ejemplo-recorrido.mp4).
 
-El contenedor pesa 231 MB y no está en el repositorio. El de las dos visitas, que sale más abajo, se ha
+El contenedor pesa 126 MB y no está en el repositorio. El de las dos visitas, que sale más abajo, se ha
 hecho juntando dos, porque el programa escribe una visita por fichero. Los GIF y el vídeo se hacen
 fotograma a fotograma, no grabando la pantalla: así el orden de los splats está asentado en cada uno. Quien
 use estas imágenes tiene que citar el conjunto: ver [Licencia](#licencia).
