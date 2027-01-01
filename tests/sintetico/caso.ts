@@ -57,6 +57,8 @@ export interface OpcionesCaso {
   readonly sinGanancia?: boolean;
   /** La oclusión que lleva cada una de esas gaussianas, de 0 a 1. Sin ella no viaja. */
   readonly sombra?: number;
+  /** El color de cada diente, en `derived/` como lo escribe hoy el emisor, o con el informe como antes. Sin ella no viaja. */
+  readonly color?: 'derived' | 'clinical';
   /** La malla del escaneo en `scene/scene.glb`, con estas filas de caras por corona. Sin ella no viaja. */
   readonly malla?: number;
   /** Gaussianas por corona y paso de la rejilla del CBCT, en mm. Pocas bastan en los tests. */
@@ -125,7 +127,7 @@ export async function casoSintetico(o: OpcionesCaso = {}): Promise<Uint8Array> {
       ...(o.ficha ? [EXTENSION_FICHA] : []),
     ],
     assets: [
-      ...tomas.flatMap((t) => [...capasDeGaussianas(t, n, o), ...clinicos(t, n)]),
+      ...tomas.flatMap((t) => [...capasDeGaussianas(t, n, o), ...clinicos(t, n, o.color)]),
       ...(o.cbct ? [volumen({ ...o.serie, arcada: a }, primera.visita.id, o.cbct === 'fuera')] : []),
       ...(o.ficha ? [assetFicha(o.ficha, primera.visita.id, MARCO_ESCANER)] : []),
     ],
@@ -212,8 +214,13 @@ function volumen(serie: OpcionesSerie, visit: string, externo: boolean): AssetSi
     sidecar: { uri: 'volume/ct_001.volume.json', json: descriptorDe(serie, MARCO_CBCT) } };
 }
 
-/** El informe transcrito y dos valores que propuso un modelo: uno con fuente y otro sin ella. */
-function clinicos({ visita: { id: visit }, escaner, sufijo }: Toma, n: Nombres): AssetSintetico[] {
+/** El tercio medio de cada diente con color, en CIELAB. A los segundos molares no les llega ninguna foto. */
+export const TONO_SINTETICO = [90, 0.5, 13];
+
+/** El informe transcrito y dos valores que propuso un modelo: uno con fuente y otro sin ella. Y el color, si va. */
+function clinicos(
+  { arcada, visita: { id: visit }, escaner, sufijo }: Toma, n: Nombres, color: OpcionesCaso['color'],
+): AssetSintetico[] {
   const informe = `sha256:${sha256(`informe sintético${sufijo}`)}`;
   const valor = (value: unknown, extra: object = {}) => ({ value, regulatory: { layer: 1 },
     derivation: 'deterministic', confidence: 0.9, agent: 'sintetico@1', source_ref: informe, ...extra });
@@ -222,28 +229,37 @@ function clinicos({ visita: { id: visit }, escaner, sufijo }: Toma, n: Nombres):
     regulatory: { layer, note: 'caso sintético' }, teeth, measurements,
     review: { note: 'motivos de revisión', reasons: [] },
   });
-  const deModelo = (i: number, teeth: unknown[], measurements: unknown[], fuentes: string[]): AssetSintetico => ({
-    id: `asset.clinical_inferred_00${i}${sufijo}`, kind: 'document', uri: `derived/clinical_00${i}${sufijo}.json`,
+  const deModelo = (i: string, teeth: unknown[], measurements: unknown[], fuentes: string[],
+    modelo = 'lector-sintetico'): AssetSintetico => ({
+    id: `asset.clinical_inferred_${i}${sufijo}`, kind: 'document', uri: `derived/clinical_${i}${sufijo}.json`,
     datos: doc(teeth, measurements, 3), tipo: 'application/json', frame: escaner, visit,
     prioridad: 45, capa: 3,
-    sidecar: { uri: `derived/clinical_00${i}${sufijo}.meta.json`, json: {
-      schema: n.inferencia, model: { name: 'lector-sintetico', weights_sha256: null },
+    sidecar: { uri: `derived/clinical_${i}${sufijo}.meta.json`, json: {
+      schema: n.inferencia, model: { name: modelo, weights_sha256: null },
       source_assets: fuentes, source_status: fuentes.length ? 'resolved' : 'unresolved',
       encoding: { format: 'json', schema: n.clinico },
     } },
   });
   const inferido = { derivation: 'inferred', regulatory: { layer: 3 } };
+  const foto = `sha256:${sha256(`foto sintética${sufijo}`)}`, segmentacion = `asset.seg_scene${sufijo}`;
+  const colores = arcada.dientes.filter((d) => d.fdi % 10 < 7).map((d) => ({ fdi: String(d.fdi), color: {
+    value: { space: 'CIELAB', cervical: [86, 2, 18], middle: TONO_SINTETICO, incisal: [87, 0, 9], from_photo: foto,
+      n_pixels: 900, measured: true, note: 'color inventado: no es el de nadie' },
+    regulatory: { layer: color === 'derived' ? 3 : 2 }, derivation: 'deterministic',
+    derived_from: color === 'derived' ? [foto, segmentacion] : [foto], observed: null } }));
   return [
     { id: `asset.clinical${sufijo}`, kind: 'document', uri: `clinical/observations${sufijo}.json`,
       datos: doc([
         { fdi: '11', n_roots: valor(1), findings: { ...valor([
           { system: null, code: null, display: 'hallazgo inventado', provenance: { source_ref: informe } }]) } },
         { fdi: '16', n_roots: valor(2), ph: valor(sufijo ? 7.1 : 6.8) },
+        ...(color === 'clinical' ? colores : []),
       ], [{ name: 'índice inventado', value: 1.5, unit: 'mm', side: null, normal_min: 0,
         normal_max: 3, out_of_range: false, text: 'medida inventada' }], 1),
       tipo: 'application/json', frame: escaner, visit, prioridad: 15 },
-    deModelo(0, [{ fdi: '16', n_canals: valor(4, inferido) }], [], [`asset.clinical${sufijo}`]),
-    deModelo(1, [], [{ name: 'medida que propuso un modelo', value: 7, unit: 'mm', side: null,
+    ...(color === 'derived' ? [deModelo('020', colores, [], [segmentacion], 'etiquetas-sinteticas')] : []),
+    deModelo('000', [{ fdi: '16', n_canals: valor(4, inferido) }], [], [`asset.clinical${sufijo}`]),
+    deModelo('001', [], [{ name: 'medida que propuso un modelo', value: 7, unit: 'mm', side: null,
       normal_min: null, normal_max: null, out_of_range: false, text: '',
       error: { kind: 'precision', value: 0.4, method: 'dos formas de medirla, inventadas' } }], []),
   ];

@@ -9,6 +9,7 @@
 
 import { avisoDeFrontera, type MetaSegmentacion } from '../../uos/Derivados';
 import { deLaPieza, esDeOtraVisita } from '../../uos/FichaCaso';
+import { calculada } from '../../uos/Inferencia';
 import type { Caso } from '../Caso';
 import { correccionDe, margenDePieza, type FronteraPieza } from '../Segmentacion';
 import { CorreccionDePieza } from './Correcciones';
@@ -36,6 +37,7 @@ const es = {
   capa: (n: number) => `Capa ${n}`,
   capaNoDeclarada: 'Capa no declarada',
   propuesto: 'lo propuso un modelo: no está transcrito del informe',
+  calculado: 'lo midió un programa, con los números de diente que puso un modelo',
   modelo: 'modelo',
   noDeclarado: 'no declarado',
   saleDe: 'sale de',
@@ -66,6 +68,7 @@ const TEXTOS: Record<Idioma, typeof es> = {
     capa: (n) => `Layer ${n}`,
     capaNoDeclarada: 'Layer not declared',
     propuesto: 'proposed by a model: not transcribed from the report',
+    calculado: 'measured by a program, using the tooth numbers a model gave',
     modelo: 'model',
     noDeclarado: 'not declared',
     saleDe: 'comes from',
@@ -133,15 +136,19 @@ export function Ficha({ caso, seleccion, alCerrar }: Props) {
       <DeLaFicha caso={caso} fdi={String(fdi)} />
       {/* Lo que dice un modelo, en su propio bloque: nunca dentro de lo transcrito. */}
       <div>
-        {caso.inferencias.map((inf) => inf.piezas.has(String(fdi)) && (
-          <div key={inf.id} className="inferida">
-            <p className="nota"><span className="l3">{t.capa(inf.capa)}</span> {t.propuesto}</p>
-            <FilasClinicas pieza={inf.piezas.get(String(fdi))} />
-            <p className="nota">{t.modelo} {inf.modelo ?? <span className="sinver">{t.noDeclarado}</span>}
-              {' · '}{inf.sinResolver ? <span className="sinver">{t.sinResolver}</span>
-                : <>{t.saleDe} <code>{inf.fuentes.join(', ')}</code></>}</p>
-          </div>
-        ))}
+        {caso.inferencias.map((inf) => {
+          const suya = inf.piezas.get(String(fdi));
+          return suya && (
+            <div key={inf.id} className="inferida">
+              <p className="nota"><span className="l3">{t.capa(inf.capa)}</span>{' '}
+                {calculada(suya) ? t.calculado : t.propuesto}</p>
+              <FilasClinicas pieza={suya} />
+              <p className="nota">{t.modelo} {inf.modelo ?? <span className="sinver">{t.noDeclarado}</span>}
+                {' · '}{inf.sinResolver ? <span className="sinver">{t.sinResolver}</span>
+                  : <>{t.saleDe} <code>{inf.fuentes.join(', ')}</code></>}</p>
+            </div>
+          );
+        })}
         {aviso && datosFrontera && <p className="aviso-frontera">{t.aviso(datosFrontera, aviso)}{' '}
           · <code>{frontera!.id}</code></p>}
         {lineaMargen && <p className="nota">{lineaMargen} · <code>{margen!.id}</code></p>}

@@ -1,6 +1,6 @@
 /**
- * Los valores clínicos que propuso un MODELO: `derived/clinical_NNN.json` (extensión
- * `uos_clinical_inference`).
+ * Los valores clínicos que propuso un MODELO, o que dependen de lo que dijo uno, como el color de cada
+ * diente: `derived/clinical_NNN.json` (extensión `uos_clinical_inference`).
  *
  * ⚠️ **Se leen aparte de la transcripción y no se mezclan con ella.** El contenido tiene la
  * misma forma que `clinical/observations.json`, y eso es justo el peligro: unidos en la misma
@@ -13,7 +13,7 @@
  * comprobar.
  */
 
-import { leeClinico, porPieza, type Medida, type Pieza } from './Clinico';
+import { leeClinico, porPieza, type ColorCorona, type Medida, type Pieza } from './Clinico';
 import { ESQUEMA_INFERENCIA_CLINICA } from './Identificadores';
 import type { UosLoader } from './UosLoader';
 
@@ -40,6 +40,23 @@ interface MetaInferencia {
 }
 
 const texto = (x: unknown): string | null => (typeof x === 'string' && x ? x : null);
+
+/** Si los valores de esa pieza los calculó un programa con lo que dijo un modelo. Si no, los dijo el modelo. */
+export const calculada = ({ details = [] }: Pieza): boolean =>
+  details.length > 0 && details.every((d) => d.provenance['derivation'] === 'deterministic');
+
+/**
+ * El color medido de una pieza, o `undefined` si ninguna foto lo dio. Lo mide un programa, pero qué píxeles
+ * son de ese diente lo dice un modelo, y por eso va en `derived/`. Los contenedores de antes lo traen en
+ * `clinical/`, con el informe.
+ */
+export function colorMedido(
+  fdi: number, { piezas, inferencias }: { readonly piezas: ReadonlyMap<string, Pieza>;
+    readonly inferencias: readonly InferenciaClinica[] },
+): ColorCorona | undefined {
+  return [piezas, ...inferencias.map((x) => x.piezas)]
+    .map((suyas) => suyas.get(String(fdi))?.color).find((c) => c?.measured);
+}
 
 /** Las que viajan dentro. Una que no se pueda leer sale en `fallos` y no tumba las demás. */
 export async function leeInferencias(uos: UosLoader): Promise<{

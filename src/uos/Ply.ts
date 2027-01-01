@@ -216,7 +216,7 @@ const C0 = 0.28209479177387814;
  * ⚠️ **La oclusión viaja aparte del color a propósito, y aquí es donde se juntan.** Un
  * surco está oscuro se mire desde donde se mire, así que no cabe en los armónicos —dentro
  * de ellos sólo podría ir en el grado 0, que *es* el albedo—. Meterla ahí ensuciaría el
- * tono que el contenedor declara en `clinical/observations.json`, y una lectura de color
+ * tono que el contenedor declara para cada diente, y una lectura de color
  * no debe oscurecerse porque la pieza tenga una fisura pegada.
  *
  * Así que el emisor la calcula, la declara como columna propia y **quien dibuja la

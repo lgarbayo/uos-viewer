@@ -14,6 +14,7 @@
 import { useRef } from 'react';
 
 import { aCss } from '../../uos/Clinico';
+import { colorMedido } from '../../uos/Inferencia';
 import type { Caso } from '../Caso';
 import { useIdioma, type Idioma } from './idioma';
 import { useAltoPublicado } from './useAltoPublicado';
@@ -115,7 +116,7 @@ export function Odontograma({ casos, seleccionada, alPulsar }: Props) {
 /** Lo que una visita dice de una pieza. */
 function Mitad({ caso, fdi }: { caso: Caso | null; fdi: number }) {
   const t = TEXTOS[useIdioma()];
-  const p = caso?.piezas.get(String(fdi));
+  const p = caso?.piezas.get(String(fdi)), color = caso && colorMedido(fdi, caso);
   const esta = caso?.segmentadas.includes(fdi) ?? false;
   const recorte = caso?.frontera?.piezas.get(fdi);
   return (
@@ -123,7 +124,7 @@ function Mitad({ caso, fdi }: { caso: Caso | null; fdi: number }) {
       {/* El tono del tercio medio, el que un dentista compara contra una guía.
           Sin color medido queda gris: ausencia declarada, no un tono. */}
       <span className="tono"
-        style={p?.color?.measured ? { background: aCss(p.color.middle) } : undefined} />
+        style={color ? { background: aCss(color.middle) } : undefined} />
       <span className="marcas">
         {p?.findings.length
           ? <span className="hall" title={p.findings.join(', ')}>●</span>
